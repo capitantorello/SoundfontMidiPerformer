@@ -22,7 +22,7 @@ Non servono driver ASIO, non serve installare Qt, FluidSynth o altre librerie e 
 | Suonare senza expander hardware | Il PC diventa un expander GM a 16 tracce pilotato dalla master keyboard. |
 | Budget ridotto | Software libero GPLv3, bundled con cinque SoundFont; nessun costo di licenza e nessun acquisto di modulo sonoro. |
 | PC poco potente | SoundFont da 5,7 MB (TimGM6mb) o 20 MB (FluidR3 SF3) per partire; viene caricato solo quello attivo. |
-| Cambi di timbro rapidi | 10 scene per registrazione richiamabili con F1–F10 o CC MIDI. |
+| Cambi di timbro rapidi | 32 scene per registrazione richiamabili con F1–F12 / Ctrl+F1–F12 / Shift+F1–F8 o CC MIDI. |
 | Split e layer | Ogni traccia ha split sinistro/destro inclusivi e canale MIDI dedicato o OMNI. |
 | Trasposizione | Globale in **Impostazioni** e per traccia (colonna `TRS`), in semitoni −24..+24, sommati tra loro. |
 | Controllo dal vivo | Binding per CC, note, program change e tasti fisici, con MIDI learn. |
@@ -62,13 +62,14 @@ Per suonare in un'altra tonalità senza spostare le mani sullo spartito, imposta
 
 Se una traccia non deve reagire a un controllo — per esempio il pedale sustain sulle percussioni o il pitch bend su un pad — nella griglia **Tracce**, deseleziona `SUS`, `PB` o `MOD`. Le tre opzioni sono attive di default, sono indipendenti e vengono memorizzate nella scena. Disabilitando un controllo mentre era già attivo, il canale GM torna subito a riposo: non restano note sostenute né bend/modulazione "incollati". I binding globali (cambio scena, pagina, ecc.) continuano a funzionare anche se la traccia non riceve il controllo.
 
-Le **10 scene** della registrazione possono rappresentare i brani del set: ogni scena memorizza programmi, volumi, pan, send di riverbero/chorus, split, traspose e filtri di ricezione di ciascuna traccia. Passi da un brano all'altro con F1–F10 o con i CC dedicati, senza perdere tempo a richiamare patch.
+Le **32 scene** della registrazione possono rappresentare i brani del set: ogni scena memorizza programmi, volumi, pan, send di riverbero/chorus, split, traspose e filtri di ricezione di ciascuna traccia. Passi da un brano all'altro con F1–F12, Ctrl+F1–F12, Shift+F1–F8 o con i CC dedicati (20–31 e 33–52), senza perdere tempo a richiamare patch. Chi ha un `library.json` vecchio con 10 scene non perde nulla: le scene 11–32 vengono aggiunte con i valori predefiniti.
 
 ## Controlli durante il concerto
 
 | Azione | MIDI | Tastiera |
 | --- | --- | --- |
-| Scena 1–10 | CC 81 / CC 80 | F1–F10 |
+| Scena 1–32, selezione diretta | CC 20–31 / 33–52 | F1–F12 / Ctrl+F1–F12 / Shift+F1–F8 |
+| Scena avanti / indietro | CC 81 / CC 80 | — |
 | Registrazione successiva / precedente | CC 82 / CC 83 | Ctrl+PgDn / Ctrl+PgUp |
 | Pagina spartito avanti / indietro | CC 84 / CC 85 | PgDn / PgUp |
 | Playlist avanti / indietro | CC 86 / CC 87 | Ctrl+Alt+PgDn / Ctrl+PgUp |
@@ -80,7 +81,7 @@ Se una nota rimane appesa dopo un cambio scena o un cambio dispositivo, premi **
 
 ## Spartiti e scaletta
 
-Puoi associare a ogni brano uno spartito PDF, TXT o immagine. Durante il set usi PgDn/PgUp o i CC 84/85 per girare pagina, anche con lo spartito in finestra separata o a schermo intero. La playlist funziona come scaletta: la navigazione è MIDI o da tastiera e la scelta di un brano carica automaticamente scena e pagina.
+Puoi associare a ogni brano uno spartito PDF, TXT o immagine. Durante il set usi PgDn/PgUp o i CC 84/85 per girare pagina, anche con lo spartito in finestra separata o a schermo intero. La playlist funziona come scaletta: la navigazione è MIDI o da tastiera e la scelta di un brano carica automaticamente scena e pagina. Se devi cambiare l'ordine del set, seleziona il brano nella sidebar e usa `▲`/`▼`: il brano attivo resta lo stesso e la nuova scaletta viene salvata.
 
 Prima del concerto esporta il lavoro con **File → Esporta** in un file `.scenepack`: è uno ZIP con `manifest.json`, `library.json`, `scores/` e, se vuoi, `soundfonts/`, con checksum SHA‑256. Porta il file su una chiavetta: su un altro PC basta importarlo con **File → Importa** e avere la stessa versione di SoundfontMidiPerformer.
 

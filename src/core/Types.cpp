@@ -9,17 +9,10 @@
 namespace sint {
 
 std::string actionName(Action a) {
+    const int value = static_cast<int>(a);
+    if (value >= static_cast<int>(Action::Scene1) && value <= static_cast<int>(Action::Scene32))
+        return "Scena " + std::to_string(value - static_cast<int>(Action::Scene1) + 1);
     switch (a) {
-        case Action::Scene1: return "Scena 1";
-        case Action::Scene2: return "Scena 2";
-        case Action::Scene3: return "Scena 3";
-        case Action::Scene4: return "Scena 4";
-        case Action::Scene5: return "Scena 5";
-        case Action::Scene6: return "Scena 6";
-        case Action::Scene7: return "Scena 7";
-        case Action::Scene8: return "Scena 8";
-        case Action::Scene9: return "Scena 9";
-        case Action::Scene10: return "Scena 10";
         case Action::SceneNext: return "Scena successiva";
         case Action::ScenePrev: return "Scena precedente";
         case Action::RegistrationNext: return "Registrazione successiva";

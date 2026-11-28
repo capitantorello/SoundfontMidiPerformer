@@ -1,6 +1,6 @@
 # SoundfontMidiPerformer
 
-Expander GM multitimbrico a 16 tracce per Windows 7 SP1 e successivi, pensato per l'uso dal vivo: 10 scene per registrazione, spartiti integrati/staccabili, playlist, controllo MIDI e tastiera, import/export in un unico file `.scenepack`.
+Expander GM multitimbrico a 16 tracce per Windows 7 SP1 e successivi, pensato per l'uso dal vivo: 32 scene per registrazione, spartiti integrati/staccabili, playlist, controllo MIDI e tastiera, import/export in un unico file `.scenepack`.
 
 Versione inglese: [README_EN.md](README_EN.md).
 
@@ -26,9 +26,9 @@ Per lo scenario del tastierista dal vivo con master keyboard, PC anche economico
 - 16 tracce con canale di ricezione (OMNI o 1–16), programma GM (nome visibile nella colonna PRG), bank, volume, pan, send riverbero/chorus e split point sinistro/destro inclusivi (colonne **DA**/**A** nella griglia).
 - Trasposizione a semitoni globale (**Impostazioni → Trasposizione globale**) e per singola traccia (colonna **TRS**): si sommano, intervallo −24..+24 ciascuna. Lo split e i binding NOTE restano sulla nota grezza in ingresso; i `Note Off` rilasciano sempre la nota effettivamente suonata.
 - Per ogni traccia si può abilitare separatamente la ricezione di **sustain (CC 64)**, **modulazione (CC 1)** e **pitch bend**: le opzioni sono le colonne **SUS**, **MOD** e **PB** della griglia **Tracce** e sono attive di default. Disabilitandone una, il canale GM viene riportato a riposo (sustain/modulazione a 0, bend centrato).
-- 10 scene per ogni registrazione con effetti globali per scena.
+- 32 scene per ogni registrazione con effetti globali per scena. Le vecchie configurazioni a 10 scene vengono ampliate automaticamente: le scene 11–32 partono dai valori predefiniti.
 - Spartito PDF, TXT o immagine associato al brano, con cambio pagina MIDI/tasto, zoom e finestra staccabile/schermo intero.
-- Playlist configurabili con navigazione, ciclicità e doppio clic per scegliere un brano.
+- Playlist configurabili con navigazione, ciclicità, doppio clic per scegliere un brano e riordino dei brani con i pulsanti **▲**/**▼** della sidebar.
 - Binding configurabili per CC, note, program change e tasti fisici, con MIDI learn e rilevamento conflitti.
 - Salvataggio automatico in `%APPDATA%\SoundfontMidiPerformer\library.json`.
 - Export/import transazionale di brani, playlist, spartiti e (opzionalmente) SoundFont in `.scenepack` con checksum SHA-256 e anteprima obbligatoria.
@@ -82,13 +82,14 @@ I test del core:
 
 | Azione | MIDI | Tastiera |
 | --- | --- | --- |
-| Scene 1–10 | CC 81 / CC 80 (avanti/indietro) | F1–F10 |
+| Scene 1–32, selezione diretta | CC 20–31 / 33–52 | F1–F12, Ctrl+F1–F12, Shift+F1–F8 |
+| Scena avanti/indietro | CC 81 / CC 80 | — |
 | Registrazione avanti/indietro | CC 82 / CC 83 | Ctrl+PgDn / Ctrl+PgUp |
 | Pagina avanti/indietro | CC 84 / CC 85 | PgDn / PgUp |
 | Playlist avanti/indietro | CC 86 / CC 87 | Ctrl+Alt+PgDn / Ctrl+Alt+PgUp |
 | Panic (all notes off) | CC 120 | Esc |
 
-Le mappe sono modificabili nella scheda **Controlli**.
+Le mappe sono modificabili nella scheda **Controlli**. I CC per la selezione diretta evitano deliberatamente i controlli GM riservati, in particolare CC 32 (bank LSB) e CC 64 (pedale sustain), che restano quindi liberamente utilizzabili dal synth.
 
 ## Note
 

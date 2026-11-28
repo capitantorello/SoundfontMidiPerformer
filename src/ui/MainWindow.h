@@ -54,6 +54,9 @@ private slots:
     void onRemovePlaylist();
     void onAddToPlaylist();
     void onRemoveFromPlaylist();
+    void onMovePlaylistItemUp();
+    void onMovePlaylistItemDown();
+    void onPlaylistSelectionChanged();
     void onImport();
     void onExport();
     void onAudioApply();
@@ -74,6 +77,7 @@ private:
     void refreshDeviceLists();
     void refreshRegistrationCombo();
     void refreshPlaylists();
+    void updatePlaylistButtons();
     void refreshSceneButtons();
     void refreshScore();
     void refreshTracks();
@@ -85,6 +89,7 @@ private:
     void dispatchAction(int action);
     void moveRegistration(int delta);
     void movePlaylist(int delta);
+    void movePlaylistItem(int delta);
     void embedScore(bool detached);
     void setFullscreen(bool enabled);
     void checkConflicts(const std::vector<MidiBinding>& bindings);
@@ -102,6 +107,8 @@ private:
     QComboBox* registrationCombo_ = nullptr;
     QComboBox* playlistCombo_ = nullptr;
     QListWidget* playlistItems_ = nullptr;
+    QPushButton* playlistMoveUp_ = nullptr;
+    QPushButton* playlistMoveDown_ = nullptr;
     QTabWidget* tabs_ = nullptr;
     QWidget* scoreHolder_ = nullptr;
     QLabel* sceneLabel_ = nullptr;
