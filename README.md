@@ -1,1 +1,103 @@
 # SoundfontMidiPerformer
+
+Expander GM multitimbrico a 16 tracce per Windows 7 SP1 e successivi, pensato per l'uso dal vivo: 10 scene per registrazione, spartiti integrati/staccabili, playlist, controllo MIDI e tastiera, import/export in un unico file `.scenepack`.
+
+## Distribuzione
+
+`dist/SoundfontMidiPerformer.exe` (copia di `build/Release/SoundfontMidiPerformer.exe`) è un **file unico**: contiene l'applicazione, tutte le DLL (Qt, FluidSynth, RtAudio, RtMidi, zlib) e cinque SoundFont GM di dimensioni diverse. Non serve installare Qt né le dipendenze. All'avvio estrae i file in `%LOCALAPPDATA%\SoundfontMidiPerformer\App` solo se il contenuto è cambiato. Dati e impostazioni utente restano in `%APPDATA%\SoundfontMidiPerformer\library.json`. Il bundle pesa circa 362 MB: sono inclusi banchi per RAM bassa, media, alta, molto alta e molto elevata.
+
+I cinque SoundFont in `assets/soundfonts/` e il bundle in `dist/` sono tracciati con **Git LFS**, necessario perché superano il limite GitHub di 100 MB per file. Dopo `git clone`, installare Git LFS ed eseguire `git lfs pull`: senza LFS si ottengono solo file puntatore di circa 130 byte.
+
+Per lo scenario del tastierista dal vivo con master keyboard, PC anche economico e budget limitato, vedi [`docs/LIVE_GUIDE.md`](docs/LIVE_GUIDE.md).
+
+## Funzionalità
+
+- Motore FluidSynth (GM standard) con RtAudio per l'uscita e RtMidi per l'ingresso MIDI.
+- Polifonia massima selezionabile in **Impostazioni → Audio** (16–256 voci, predefinito 128): il cambiamento è immediato, senza riavviare l'audio, e viene salvato in `library.json`.
+- 16 tracce con canale di ricezione (OMNI o 1–16), programma GM (nome visibile nella colonna PRG), bank, volume, pan, send riverbero/chorus e split point sinistro/destro inclusivi.
+- 10 scene per ogni registrazione con effetti globali per scena.
+- Spartito PDF, TXT o immagine associato al brano, con cambio pagina MIDI/tasto, zoom e finestra staccabile/schermo intero.
+- Playlist configurabili con navigazione, ciclicità e doppio clic per scegliere un brano.
+- Binding configurabili per CC, note, program change e tasti fisici, con MIDI learn e rilevamento conflitti.
+- Salvataggio automatico in `%APPDATA%\SoundfontMidiPerformer\library.json`.
+- Export/import transazionale di brani, playlist, spartiti e (opzionalmente) SoundFont in `.scenepack` con checksum SHA-256 e anteprima obbligatoria.
+
+## Requisiti di build
+
+- Windows 7 SP1 o successivo (per eseguire); build verificata con Visual Studio 2019 BuildTools (v142).
+- CMake 3.16+ e PowerShell 5+ (per creare il payload del bundle).
+- Qt 5.15.2 LTS `msvc2019_64` con `qtwebengine` (fornisce anche i DLL QtPdf; gli header QtPdf sono inclusi in `third_party/QtPdf`).
+- vcpkg con triplet `x64-windows-v142` incluso in `cmake/triplets`.
+
+```powershell
+py -m aqt install-qt windows desktop 5.15.2 win64_msvc2019_64 -m qtwebengine --outputdir C:\Qt
+git clone --depth 1 https://github.com/microsoft/vcpkg.git C:\tools\vcpkg
+C:\tools\vcpkg\bootstrap-vcpkg.bat -disableMetrics
+C:\tools\vcpkg\vcpkg.exe install "fluidsynth[sndfile]:x64-windows-v142" rtaudio:x64-windows-v142 rtmidi:x64-windows-v142 zlib:x64-windows-v142 --overlay-triplets=D:\progetti_vscode\sintetizzatore\cmake\triplets --triplet x64-windows-v142 --recurse
+```
+
+La feature `sndfile` di FluidSynth è necessaria per leggere il SoundFont compresso `.sf3` incluso nel bundle. RtAudio viene installato **senza** la feature `asio`: il test `audio_apis` verifica che WASAPI sia presente e che ASIO non sia compilato.
+
+## Configurazione e build
+
+```powershell
+& 'C:\Program Files\CMake\bin\cmake.exe' -S . -B build -G 'Visual Studio 16 2019' -A x64 `
+  "-DCMAKE_TOOLCHAIN_FILE=C:\tools\vcpkg\scripts\buildsystems\vcpkg.cmake" `
+  "-DVCPKG_TARGET_TRIPLET=x64-windows-v142" `
+  "-DCMAKE_PREFIX_PATH=C:\Qt\5.15.2\msvc2019_64"
+& 'C:\Program Files\CMake\bin\cmake.exe' --build build --config Release
+```
+
+I test del core:
+
+```powershell
+& 'C:\Program Files\CMake\bin\cmake.exe' --build build --config Release --target test_core
+.\build\tests\Release\test_core.exe
+```
+
+## Controlli predefiniti
+
+| Azione | MIDI | Tastiera |
+| --- | --- | --- |
+| Scene 1–10 | CC 81 / CC 80 (avanti/indietro) | F1–F10 |
+| Registrazione avanti/indietro | CC 82 / CC 83 | Ctrl+PgDn / Ctrl+PgUp |
+| Pagina avanti/indietro | CC 84 / CC 85 | PgDn / PgUp |
+| Playlist avanti/indietro | CC 86 / CC 87 | Ctrl+Alt+PgDn / Ctrl+Alt+PgUp |
+| Panic (all notes off) | CC 120 | Esc |
+
+Le mappe sono modificabili nella scheda **Controlli**.
+
+## Note
+
+- SoundFont inclusi, selezionabili in **Impostazioni → SoundFont** in base alla RAM disponibile (viene caricato solo quello attivo):
+  - **TimGM6mb** SF2, 5,7 MB — GPL-2.0, `assets/TimGM6mb_COPYRIGHT.txt` e `assets/GPL-2.0.txt`;
+  - **FluidR3 SF3**, 20 MB — MIT, `assets/FluidR3-LICENSE.txt` (predefinito);
+  - **MuseScore General SF3**, 40 MB — MIT, `assets/MuseScore_General_LICENSE.md`;
+  - **FluidR3 GM SF2**, 148 MB — MIT, `assets/FluidR3-LICENSE.txt`;
+  - **MuseScore General HQ SF3**, 82 MB su disco (circa 470 MB di RAM una volta caricato) — MIT, `assets/MuseScore_General_LICENSE.md`, per i computer più potenti.
+- È possibile aggiungere altri SoundFont (`.sf2`/`.sf3`) sempre dalla scheda **Impostazioni**. Il SoundFont è globale: non viene assegnato alle singole tracce, così il cambio non altera i banchi GM delle scene.
+- La frequenza di campionamento scelta in **Impostazioni** viene applicata al motore sonoro; se necessario i SoundFont vengono ricaricati automaticamente.
+- **Note On/Off**: `Note On` con velocity 0 e running status sono gestiti come `Note Off`; il rilascio raggiunge solo le tracce che avevano avviato la nota, anche dopo cambi di split/canale/stato traccia, e i binding con "consume" non possono lasciare note appese. Panic, cambio scena e cambio dispositivo audio spengono le voci residue. Il MIDI learn usa una coda separata, quindi funziona anche ad audio attivo.
+- **Audio WASAPI**: in **Impostazioni → Audio** si sceglie il dispositivo di output, il sample rate (44,1 / 48 kHz) e il buffer (64–512 frame). Il backend è sempre WASAPI, non serve alcun driver esterno e la configurazione diventa attiva dopo **Applica audio**. Se non ci sono dispositivi l'app resta utilizzabile e permette di rileggere l'elenco.
+- La latenza dipende da dispositivo e buffer: 48 kHz con 128 frame è il punto di partenza consigliato.
+- La polifonia massima (16–256 voci, predefinito 128) si cambia in **Impostazioni → Audio** e viene applicata subito, senza riavviare il stream: ridurla a 64 o 32 alleggerisce la CPU sui PC meno potenti.
+- Per Windows 7 è necessario il redistributable VC++ 2015–2019 x64 (UCRT inclusa).
+- QtPdf in Qt 5.15 è una technology preview: il rendering di PDF complessi può presentare limitazioni.
+
+## Licenza
+
+Copyright (C) 2026 SoundfontMidiPerformer contributors.
+
+Il codice di SoundfontMidiPerformer è distribuito sotto **GNU GPLv3** (`LICENSE`; nel bundle come `licenses/SoundfontMidiPerformer-GPLv3.txt`). Il bundle include il sorgente corrispondente in `source/SoundfontMidiPerformer-src.zip` e l'avviso `licenses/SOURCES-NOTICE.txt`.
+
+Dipendenze (usate senza modifiche): Qt 5.15.2 LGPLv3, FluidSynth e libsndfile LGPL-2.1-or-later, RtAudio 6.0.1 MIT (**senza backend ASIO**), RtMidi MIT, zlib. I SoundFont inclusi mantengono le proprie licenze, documentate nelle sezioni soprastanti e nei file in `assets/`; TimGM6mb è GPL-2.0, gli altri sono MIT.
+
+Nessun codice, SDK o driver ASIO è distribuito o compilato: l'unico backend audio è WASAPI. Non sono necessari accordi Steinberg.
+
+## Rigenerazione dell'icona
+
+`resources/soundfontmidiperformer.ico` (tastierina multi-risoluzione) è generata da `tools/MakeIcon.ps1`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\MakeIcon.ps1
+```

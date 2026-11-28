@@ -1,0 +1,70 @@
+#include "Types.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <cstdio>
+#include <random>
+
+namespace sint {
+
+std::string actionName(Action a) {
+    switch (a) {
+        case Action::Scene1: return "Scena 1";
+        case Action::Scene2: return "Scena 2";
+        case Action::Scene3: return "Scena 3";
+        case Action::Scene4: return "Scena 4";
+        case Action::Scene5: return "Scena 5";
+        case Action::Scene6: return "Scena 6";
+        case Action::Scene7: return "Scena 7";
+        case Action::Scene8: return "Scena 8";
+        case Action::Scene9: return "Scena 9";
+        case Action::Scene10: return "Scena 10";
+        case Action::SceneNext: return "Scena successiva";
+        case Action::ScenePrev: return "Scena precedente";
+        case Action::RegistrationNext: return "Registrazione successiva";
+        case Action::RegistrationPrev: return "Registrazione precedente";
+        case Action::PlaylistNext: return "Playlist successiva";
+        case Action::PlaylistPrev: return "Playlist precedente";
+        case Action::PageNext: return "Pagina successiva";
+        case Action::PagePrev: return "Pagina precedente";
+        case Action::PageFirst: return "Prima pagina";
+        case Action::PageLast: return "Ultima pagina";
+        case Action::Panic: return "Panic (all notes off)";
+        case Action::ToggleScore: return "Mostra/Nascondi spartito";
+    }
+    return {};
+}
+
+std::optional<Action> actionFromName(const std::string& name) {
+    for (int i = static_cast<int>(Action::Scene1); i <= static_cast<int>(Action::ToggleScore); ++i) {
+        auto a = static_cast<Action>(i);
+        if (actionName(a) == name) return a;
+    }
+    return std::nullopt;
+}
+
+std::vector<std::string> allActionNames() {
+    std::vector<std::string> out;
+    for (int i = static_cast<int>(Action::Scene1); i <= static_cast<int>(Action::ToggleScore); ++i)
+        out.push_back(actionName(static_cast<Action>(i)));
+    return out;
+}
+
+std::string makeUuid() {
+    static std::mt19937_64 rng(std::chrono::steady_clock::now().time_since_epoch().count());
+    const std::uint64_t a = rng(), b = rng();
+    char buf[37];
+    std::snprintf(buf, sizeof(buf), "%08x%04x-4%03x-%04x-%04x-%08x%04x",
+                  static_cast<unsigned>(a >> 32), static_cast<unsigned>(a & 0xffff),
+                  static_cast<unsigned>((a >> 16) & 0x0fff), static_cast<unsigned>(b >> 48),
+                  static_cast<unsigned>((b >> 32) & 0xffff), static_cast<unsigned>(b & 0xffffffff),
+                  static_cast<unsigned>((b >> 16) & 0xffff));
+    return std::string(buf);
+}
+
+int clampInt(int v, int lo, int hi) {
+    return std::max(lo, std::min(v, hi));
+}
+
+}  // namespace sint
