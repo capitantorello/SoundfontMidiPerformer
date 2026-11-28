@@ -20,13 +20,22 @@ TracksPane::TracksPane(QWidget* parent) : QWidget(parent) {
     auto* root = new QVBoxLayout(this);
     root->setContentsMargins(4, 4, 4, 4);
 
-    table_ = new QTableWidget(kTracks, 11, this);
+    table_ = new QTableWidget(kTracks, 15, this);
     table_->setHorizontalHeaderLabels({QStringLiteral("#"), QStringLiteral("ON"),
                                        QStringLiteral("CH"), QStringLiteral("TRS"),
                                        QStringLiteral("PRG"), QStringLiteral("VOL"),
                                        QStringLiteral("PAN"), QStringLiteral("REV"),
-                                       QStringLiteral("CHR"), QStringLiteral("SPLIT"),
+                                       QStringLiteral("CHR"), QStringLiteral("DA"),
+                                       QStringLiteral("A"), QStringLiteral("SUS"),
+                                       QStringLiteral("PB"), QStringLiteral("MOD"),
                                        QStringLiteral("DETT")});
+    table_->horizontalHeaderItem(9)->setToolTip(
+        QStringLiteral("Split da: nota MIDI minima suonata che raggiunge la traccia (inclusiva)"));
+    table_->horizontalHeaderItem(10)->setToolTip(
+        QStringLiteral("Split a: nota MIDI massima suonata che raggiunge la traccia (inclusiva)"));
+    table_->horizontalHeaderItem(11)->setToolTip(QStringLiteral("Ricevi sustain (CC 64)"));
+    table_->horizontalHeaderItem(12)->setToolTip(QStringLiteral("Ricevi pitch bend"));
+    table_->horizontalHeaderItem(13)->setToolTip(QStringLiteral("Ricevi modulazione (CC 1)"));
     table_->verticalHeader()->setVisible(false);
     table_->horizontalHeader()->setStretchLastSection(false);
     table_->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -34,6 +43,10 @@ TracksPane::TracksPane(QWidget* parent) : QWidget(parent) {
     table_->setAlternatingRowColors(true);
 
     const QStringList programNames = gmProgramNames();
+    auto fillNotes = [](QComboBox* box) {
+        box->setMaxVisibleItems(12);
+        for (int n = 0; n < 128; ++n) box->addItem(midiNoteName(n), n);
+    };
     for (int row = 0; row < kTracks; ++row) {
         auto* num = new QTableWidgetItem(QString::number(row + 1));
         num->setFlags(Qt::ItemIsEnabled);
@@ -77,14 +90,31 @@ TracksPane::TracksPane(QWidget* parent) : QWidget(parent) {
         table_->setCellWidget(row, 7, reverb_[row]);
         table_->setCellWidget(row, 8, chorus_[row]);
 
-        auto* split = new QTableWidgetItem;
-        split->setFlags(Qt::ItemIsEnabled);
-        table_->setItem(row, 9, split);
-        refreshSplitLabel(row, 0, 127);
+        splitFrom_[row] = new QComboBox(this);
+        splitTo_[row] = new QComboBox(this);
+        fillNotes(splitFrom_[row]);
+        fillNotes(splitTo_[row]);
+        splitFrom_[row]->setCurrentIndex(0);
+        splitTo_[row]->setCurrentIndex(127);
+        table_->setCellWidget(row, 9, splitFrom_[row]);
+        table_->setCellWidget(row, 10, splitTo_[row]);
+
+        receiveSustain_[row] = new QCheckBox(this);
+        receivePitchBend_[row] = new QCheckBox(this);
+        receiveModulation_[row] = new QCheckBox(this);
+        receiveSustain_[row]->setChecked(true);
+        receivePitchBend_[row]->setChecked(true);
+        receiveModulation_[row]->setChecked(true);
+        receiveSustain_[row]->setToolTip(QStringLiteral("Ricevi il pedale sustain (CC 64) su questa traccia"));
+        receivePitchBend_[row]->setToolTip(QStringLiteral("Ricevi i messaggi Pitch Bend su questa traccia"));
+        receiveModulation_[row]->setToolTip(QStringLiteral("Ricevi la modulazione (CC 1) su questa traccia"));
+        table_->setCellWidget(row, 11, receiveSustain_[row]);
+        table_->setCellWidget(row, 12, receivePitchBend_[row]);
+        table_->setCellWidget(row, 13, receiveModulation_[row]);
 
         auto* details = new QTableWidgetItem(QStringLiteral("..."));
         details->setFlags(Qt::ItemIsEnabled);
-        table_->setItem(row, 10, details);
+        table_->setItem(row, 14, details);
 
         connect(enabled_[row], &QCheckBox::toggled, this, &TracksPane::emitChanged);
         connect(channels_[row], qOverload<int>(&QComboBox::currentIndexChanged),
@@ -97,12 +127,20 @@ TracksPane::TracksPane(QWidget* parent) : QWidget(parent) {
         connect(pans_[row], &QSlider::valueChanged, this, &TracksPane::emitChanged);
         connect(reverb_[row], qOverload<int>(&QSpinBox::valueChanged), this, &TracksPane::emitChanged);
         connect(chorus_[row], qOverload<int>(&QSpinBox::valueChanged), this, &TracksPane::emitChanged);
+        connect(receiveSustain_[row], &QCheckBox::toggled, this, &TracksPane::emitChanged);
+        connect(receivePitchBend_[row], &QCheckBox::toggled, this, &TracksPane::emitChanged);
+        connect(receiveModulation_[row], &QCheckBox::toggled, this, &TracksPane::emitChanged);
+        connect(splitFrom_[row], qOverload<int>(&QComboBox::currentIndexChanged), this,
+                [this, row](int) { onSplitChanged(row, splitFrom_[row]); });
+        connect(splitTo_[row], qOverload<int>(&QComboBox::currentIndexChanged), this,
+                [this, row](int) { onSplitChanged(row, splitTo_[row]); });
     }
     table_->resizeColumnsToContents();
     // Tutte le colonne possono essere ridimensionate dall'utente.
     table_->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
-    const int widths[] = {30, 35, 75, 60, 190, 110, 115, 65, 65, 95, 45};
-    for (int col = 0; col < 11; ++col) table_->setColumnWidth(col, widths[col]);
+    const int widths[] = {24, 32, 54, 46, 130, 70, 70, 40, 40,
+                          60, 60, 36, 36, 38, 26};
+    for (int col = 0; col < 15; ++col) table_->setColumnWidth(col, widths[col]);
     connect(table_, &QTableWidget::cellClicked, this, &TracksPane::onSelectionChanged);
     root->addWidget(table_, 1);
 
@@ -119,49 +157,19 @@ TracksPane::TracksPane(QWidget* parent) : QWidget(parent) {
     advLayout->addWidget(new QLabel(QStringLiteral("Espressione"), advanced), 0, 4);
     advLayout->addWidget(expression_, 0, 5);
 
-    splitMin_ = new QComboBox(advanced);
-    splitMax_ = new QComboBox(advanced);
-    splitMin_->setMaxVisibleItems(12);
-    splitMax_->setMaxVisibleItems(12);
-    for (int n = 0; n < 128; ++n) {
-        const QString name = midiNoteName(n);
-        splitMin_->addItem(name, n);
-        splitMax_->addItem(name, n);
-    }
-    splitMin_->setCurrentIndex(0);
-    splitMax_->setCurrentIndex(127);
     auto* splitReset = new QPushButton(QStringLiteral("Tutta la tastiera"), advanced);
+    splitReset->setToolTip(
+        QStringLiteral("Ripristina lo split 0–127 sulla traccia selezionata"));
     splitPreview_ = new QLabel(advanced);
 
-    advLayout->addWidget(new QLabel(QStringLiteral("Split da"), advanced), 1, 0);
-    advLayout->addWidget(splitMin_, 1, 1);
-    advLayout->addWidget(new QLabel(QStringLiteral("Split a"), advanced), 1, 2);
-    advLayout->addWidget(splitMax_, 1, 3);
-    advLayout->addWidget(splitReset, 1, 4);
-    advLayout->addWidget(splitPreview_, 1, 5, 1, 3);
-
-    receiveSustain_ = new QCheckBox(QStringLiteral("Sustain (CC64)"), advanced);
-    receivePitchBend_ = new QCheckBox(QStringLiteral("Pitch bend"), advanced);
-    receiveModulation_ = new QCheckBox(QStringLiteral("Modulazione (CC1)"), advanced);
-    receiveSustain_->setToolTip(QStringLiteral("Ricevi il pedale sustain (CC 64) su questa traccia"));
-    receivePitchBend_->setToolTip(QStringLiteral("Ricevi i messaggi Pitch Bend su questa traccia"));
-    receiveModulation_->setToolTip(QStringLiteral("Ricevi la modulazione (CC 1) su questa traccia"));
-    advLayout->addWidget(new QLabel(QStringLiteral("Ricevi:"), advanced), 2, 0);
-    advLayout->addWidget(receiveSustain_, 2, 1);
-    advLayout->addWidget(receivePitchBend_, 2, 2);
-    advLayout->addWidget(receiveModulation_, 2, 3, 1, 3);
+    advLayout->addWidget(new QLabel(QStringLiteral("Split (riga selezionata)"), advanced), 1, 0);
+    advLayout->addWidget(splitReset, 1, 1);
+    advLayout->addWidget(splitPreview_, 1, 2, 1, 4);
     advLayout->setColumnStretch(5, 1);
 
     connect(bankMsb_, qOverload<int>(&QSpinBox::valueChanged), this, &TracksPane::emitChanged);
     connect(bankLsb_, qOverload<int>(&QSpinBox::valueChanged), this, &TracksPane::emitChanged);
     connect(expression_, qOverload<int>(&QSpinBox::valueChanged), this, &TracksPane::emitChanged);
-    connect(receiveSustain_, &QCheckBox::toggled, this, &TracksPane::emitChanged);
-    connect(receivePitchBend_, &QCheckBox::toggled, this, &TracksPane::emitChanged);
-    connect(receiveModulation_, &QCheckBox::toggled, this, &TracksPane::emitChanged);
-    connect(splitMin_, qOverload<int>(&QComboBox::currentIndexChanged),
-            this, &TracksPane::onSplitChanged);
-    connect(splitMax_, qOverload<int>(&QComboBox::currentIndexChanged),
-            this, &TracksPane::onSplitChanged);
     connect(splitReset, &QPushButton::clicked, this, &TracksPane::onSplitReset);
     root->addWidget(advanced);
 
@@ -193,20 +201,10 @@ QWidget* TracksPane::makeNumeric(int min, int max, QSlider** slider, QSpinBox**)
     layout->setContentsMargins(2, 0, 2, 0);
     *slider = new QSlider(Qt::Horizontal, w);
     (*slider)->setRange(min, max);
-    (*slider)->setMaximumWidth(90);
+    (*slider)->setMaximumWidth(64);
     layout->addWidget(*slider, 1);
     w->setLayout(layout);
     return w;
-}
-
-void TracksPane::refreshSplitLabel(int row, int left, int right) {
-    QTableWidgetItem* item = table_->item(row, 9);
-    if (!item) {
-        item = new QTableWidgetItem;
-        item->setFlags(Qt::ItemIsEnabled);
-        table_->setItem(row, 9, item);
-    }
-    item->setText(splitRangeLabel(left, right));
 }
 
 void TracksPane::setTracks(const std::array<TrackSettings, kTracks>& tracks) {
@@ -219,7 +217,9 @@ void TracksPane::setTracks(const std::array<TrackSettings, kTracks>& tracks) {
         const auto& t = tracks[i];
         QSignalBlocker b1(enabled_[i]), b2(channels_[i]), b3(programs_[i]);
         QSignalBlocker b4(volumes_[i]), b5(pans_[i]), b6(reverb_[i]), b7(chorus_[i]);
-        QSignalBlocker b8(transposes_[i]);
+        QSignalBlocker b8(transposes_[i]), b9(splitFrom_[i]), b10(splitTo_[i]);
+        QSignalBlocker b11(receiveSustain_[i]), b12(receivePitchBend_[i]),
+            b13(receiveModulation_[i]);
         enabled_[i]->setChecked(t.enabled);
         channels_[i]->setCurrentIndex(channels_[i]->findData(t.receiveChannel));
         transposes_[i]->setValue(clampInt(t.transpose, -kMaxTranspose, kMaxTranspose));
@@ -231,7 +231,11 @@ void TracksPane::setTracks(const std::array<TrackSettings, kTracks>& tracks) {
         pans_[i]->setValue(t.pan);
         reverb_[i]->setValue(t.reverbSend);
         chorus_[i]->setValue(t.chorusSend);
-        refreshSplitLabel(i, t.splitLeft, t.splitRight);
+        splitFrom_[i]->setCurrentIndex(clampInt(t.splitLeft, 0, 127));
+        splitTo_[i]->setCurrentIndex(clampInt(t.splitRight, 0, 127));
+        receiveSustain_[i]->setChecked(t.receiveSustain);
+        receivePitchBend_[i]->setChecked(t.receivePitchBend);
+        receiveModulation_[i]->setChecked(t.receiveModulation);
     }
     onSelectionChanged();
     updating_ = false;
@@ -260,16 +264,16 @@ std::array<TrackSettings, kTracks> TracksPane::tracks() const {
         t.pan = pans_[i]->value();
         t.reverbSend = reverb_[i]->value();
         t.chorusSend = chorus_[i]->value();
+        t.splitLeft = splitFrom_[i]->currentIndex();
+        t.splitRight = splitTo_[i]->currentIndex();
+        t.receiveSustain = receiveSustain_[i]->isChecked();
+        t.receivePitchBend = receivePitchBend_[i]->isChecked();
+        t.receiveModulation = receiveModulation_[i]->isChecked();
     }
     const int row = clampInt(selectedRow_, 0, kTracks - 1);
     result[row].bankMSB = bankMsb_->value();
     result[row].bankLSB = bankLsb_->value();
     result[row].expression = expression_->value();
-    result[row].splitLeft = splitMin_->currentIndex();
-    result[row].splitRight = splitMax_->currentIndex();
-    result[row].receiveSustain = receiveSustain_->isChecked();
-    result[row].receivePitchBend = receivePitchBend_->isChecked();
-    result[row].receiveModulation = receiveModulation_->isChecked();
     for (auto& t : result)
         if (t.splitLeft > t.splitRight) std::swap(t.splitLeft, t.splitRight);
     return result;
@@ -302,56 +306,44 @@ void TracksPane::onSelectionChanged() {
         cached_[selectedRow_].bankMSB = bankMsb_->value();
         cached_[selectedRow_].bankLSB = bankLsb_->value();
         cached_[selectedRow_].expression = expression_->value();
-        cached_[selectedRow_].splitLeft = splitMin_->currentIndex();
-        cached_[selectedRow_].splitRight = splitMax_->currentIndex();
-        cached_[selectedRow_].receiveSustain = receiveSustain_->isChecked();
-        cached_[selectedRow_].receivePitchBend = receivePitchBend_->isChecked();
-        cached_[selectedRow_].receiveModulation = receiveModulation_->isChecked();
     }
     selectedRow_ = row;
     const auto& t = cached_[row];
     QSignalBlocker b1(bankMsb_), b2(bankLsb_), b3(expression_);
-    QSignalBlocker b4(splitMin_), b5(splitMax_);
-    QSignalBlocker b6(receiveSustain_), b7(receivePitchBend_), b8(receiveModulation_);
     bankMsb_->setValue(t.bankMSB);
     bankLsb_->setValue(t.bankLSB);
     expression_->setValue(t.expression);
-    splitMin_->setCurrentIndex(clampInt(t.splitLeft, 0, 127));
-    splitMax_->setCurrentIndex(clampInt(t.splitRight, 0, 127));
-    receiveSustain_->setChecked(t.receiveSustain);
-    receivePitchBend_->setChecked(t.receivePitchBend);
-    receiveModulation_->setChecked(t.receiveModulation);
     splitPreview_->setText(splitRangeLabel(t.splitLeft, t.splitRight));
 }
 
-void TracksPane::onSplitChanged() {
+void TracksPane::onSplitChanged(int row, QComboBox* changed) {
     if (updating_) return;
-    int lo = splitMin_->currentIndex();
-    int hi = splitMax_->currentIndex();
+    int lo = splitFrom_[row]->currentIndex();
+    int hi = splitTo_[row]->currentIndex();
     if (lo > hi) {
-        QSignalBlocker b1(splitMin_), b2(splitMax_);
-        if (sender() == splitMin_) splitMax_->setCurrentIndex(lo);
-        else splitMin_->setCurrentIndex(hi);
-        lo = splitMin_->currentIndex();
-        hi = splitMax_->currentIndex();
+        QSignalBlocker b1(splitFrom_[row]), b2(splitTo_[row]);
+        if (changed == splitFrom_[row]) splitTo_[row]->setCurrentIndex(lo);
+        else splitFrom_[row]->setCurrentIndex(hi);
+        lo = splitFrom_[row]->currentIndex();
+        hi = splitTo_[row]->currentIndex();
     }
-    cached_[selectedRow_].splitLeft = lo;
-    cached_[selectedRow_].splitRight = hi;
-    refreshSplitLabel(selectedRow_, lo, hi);
-    splitPreview_->setText(splitRangeLabel(lo, hi));
+    cached_[row].splitLeft = lo;
+    cached_[row].splitRight = hi;
+    if (row == selectedRow_)
+        splitPreview_->setText(splitRangeLabel(lo, hi));
     emitChanged();
 }
 
 void TracksPane::onSplitReset() {
     if (updating_) return;
+    const int row = clampInt(selectedRow_, 0, kTracks - 1);
     {
-        QSignalBlocker b1(splitMin_), b2(splitMax_);
-        splitMin_->setCurrentIndex(0);
-        splitMax_->setCurrentIndex(127);
+        QSignalBlocker b1(splitFrom_[row]), b2(splitTo_[row]);
+        splitFrom_[row]->setCurrentIndex(0);
+        splitTo_[row]->setCurrentIndex(127);
     }
-    cached_[selectedRow_].splitLeft = 0;
-    cached_[selectedRow_].splitRight = 127;
-    refreshSplitLabel(selectedRow_, 0, 127);
+    cached_[row].splitLeft = 0;
+    cached_[row].splitRight = 127;
     splitPreview_->setText(splitRangeLabel(0, 127));
     emitChanged();
 }

@@ -84,12 +84,16 @@ Tabella compatta a 16 righe con colonne:
 | PAN | slider L63..R63 | Centro marcato |
 | REV | spin 0–127 | Send reverbero |
 | CHR | spin 0–127 | Send chorus |
-| SPLIT | testo `TUTTO` oppure `C3–C6` | Riepilogo dell'intervallo; i limiti si impostano in "Avanzate" |
-| ⚙ | pulsante | Apre/chiude "Avanzate" |
+| DA | combo note MIDI `C-1`…`G9` | Split inferiore, inclusivo |
+| A | combo note MIDI `C-1`…`G9` | Split superiore, inclusivo; se minore di `DA` viene riordinato automaticamente |
+| SUS | checkbox | Ricevi sustain (CC 64); attiva di default |
+| PB | checkbox | Ricevi pitch bend; attiva di default |
+| MOD | checkbox | Ricevi modulazione (CC 1); attiva di default |
+| DETT | pulsante | Apre/chiude "Avanzate" |
 
-**Avanzate (per riga):** `bankMSB`, `bankLSB`, `expression`; seconda riga con `Split da` / `Split a` (note MIDI `C-1`…`G9`), pulsante `Tutta la tastiera` e anteprima dell'intervallo. I limiti vengono riordinati automaticamente se invertiti. Lo split filtra la nota **suonata**: il traspose non sposta la zona della tastiera.
+**Avanzate (traccia selezionata):** `bankMSB`, `bankLSB`, `expression`; il pulsante `Tutta la tastiera` riporta a `0–127` le colonne `DA`/`A` della riga selezionata e mostra l'anteprima dell'intervallo. Lo split filtra la nota **suonata**: il traspose non sposta la zona della tastiera.
 
-Terza riga, **Ricevi**: `Sustain (CC64)`, `Pitch bend`, `Modulazione (CC1)`, tutti spuntati di default. Si applicano solo alla traccia selezionata e vengono salvati con la scena. Se disabiliti un controllo mentre era attivo, il canale GM di quella traccia torna a riposo (pedale e modulazione a 0, bend centrato); i binding globali continuano a ricevere i messaggi MIDI normalmente.
+Le colonne `SUS`, `PB` e `MOD` sono indipendenti per ogni traccia e vengono salvate con la scena. Se disabiliti un controllo mentre era attivo, il canale GM di quella traccia torna a riposo (pedale e modulazione a 0, bend centrato); i binding globali continuano a ricevere i messaggi MIDI normalmente.
 
 In basso: `Reverbero: on/off + tipo [Small room|Large room|Hall|Plate]` e `Chorus: on/off + profondità [1|2|3]`.
 

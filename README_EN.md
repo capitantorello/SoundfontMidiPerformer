@@ -23,9 +23,9 @@ For the live keyboard player scenario with a master keyboard, an inexpensive PC 
 
 - FluidSynth engine (standard GM) with RtAudio for output and RtMidi for MIDI input.
 - Configurable maximum polyphony in **Settings → Audio** (16–256 voices, default 128): changes take effect immediately, without restarting audio, and are saved in `library.json`.
-- 16 tracks with receive channel (OMNI or 1–16), GM program (name shown in the PRG column), bank, volume, pan, reverb/chorus sends and inclusive left/right split points.
+- 16 tracks with receive channel (OMNI or 1–16), GM program (name shown in the PRG column), bank, volume, pan, reverb/chorus sends and inclusive left/right split points (columns **DA**/**A** in the grid).
 - Global (**Settings → Global transpose**) and per-track (**TRS** column) transpose in semitones: they are added together, each with a −24..+24 range. Split and NOTE bindings keep using the raw incoming note; `Note Off` always releases the note that was actually played.
-- Per-track reception of **sustain (CC 64)**, **modulation (CC 1)** and **pitch bend** can be enabled independently in **Tracks → Advanced** and is enabled by default. Disabling one returns the GM channel to rest (sustain/modulation to 0, bend centred).
+- Per-track reception of **sustain (CC 64)**, **modulation (CC 1)** and **pitch bend** can be enabled independently using the **SUS**, **MOD** and **PB** columns in the **Tracks** grid and is enabled by default. Disabling one returns the GM channel to rest (sustain/modulation to 0, bend centred).
 - 10 scenes per registration, with global effects per scene.
 - PDF, TXT or image sheet music attached to a song, with MIDI/keyboard page turning, zoom and a detachable/full-screen window.
 - Configurable playlists with navigation, looping and double-click song selection.
