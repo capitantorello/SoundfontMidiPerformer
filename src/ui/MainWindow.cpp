@@ -111,7 +111,7 @@ void MainWindow::buildUi() {
     connect(saveAction, &QAction::triggered, this, &MainWindow::saveNow);
     connect(quitAction, &QAction::triggered, this, &QWidget::close);
 
-    auto* regMenu = menuBar()->addMenu(QStringLiteral("&Registrazioni"));
+    auto* regMenu = menuBar()->addMenu(QStringLiteral("&Brano"));
     connect(regMenu->addAction(QStringLiteral("&Nuova")), &QAction::triggered,
             this, &MainWindow::onNewRegistration);
     connect(regMenu->addAction(QStringLiteral("&Duplica")), &QAction::triggered,
@@ -336,7 +336,7 @@ void MainWindow::refreshSceneButtons() {
 void MainWindow::refreshScore() {
     const Registration* r = currentRegistration();
     if (!r || !r->score) {
-        scorePane_->clearScore(QStringLiteral("Nessuno spartito associato — usa Registrazioni > Associa spartito"));
+        scorePane_->clearScore(QStringLiteral("Nessuno spartito associato — usa Brano > Associa spartito"));
         return;
     }
     scorePane_->setScore(*r->score, settings_.ui);

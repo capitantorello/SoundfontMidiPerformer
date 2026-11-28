@@ -76,7 +76,7 @@ ScorePane::ScorePane(QWidget* parent) : QWidget(parent), pdf_(this) {
     view_->setAlignment(Qt::AlignCenter);
     view_->setBackgroundRole(QPalette::Window);
     view_->setAutoFillBackground(true);
-    view_->setText(QStringLiteral("Nessuno spartito associato — scegli un file dalla Registrazione"));
+    view_->setText(QStringLiteral("Nessuno spartito associato — scegli un file dal Brano"));
 
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
