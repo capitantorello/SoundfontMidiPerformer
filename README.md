@@ -2,6 +2,8 @@
 
 Expander GM multitimbrico a 16 tracce per Windows 7 SP1 e successivi, pensato per l'uso dal vivo: 10 scene per registrazione, spartiti integrati/staccabili, playlist, controllo MIDI e tastiera, import/export in un unico file `.scenepack`.
 
+Versione inglese: [README_EN.md](README_EN.md).
+
 ## Download
 
 - **Versione 64 bit** — [SoundfontMidiPerformer.exe](https://github.com/capitantorello/SoundfontMidiPerformer/raw/main/dist/SoundfontMidiPerformer.exe) (circa 362 MB)
