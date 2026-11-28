@@ -29,6 +29,7 @@ public:
 signals:
     void audioApplyRequested();
     void polyphonyChanged(int voices);
+    void globalTransposeChanged(int semitones);
     void midiApplyRequested();
     void soundFontAddRequested();
     void soundFontRemoveRequested(const QString& id);
@@ -39,6 +40,7 @@ private:
     QComboBox* sampleRate_ = nullptr;
     QSpinBox* bufferFrames_ = nullptr;
     QSpinBox* polyphony_ = nullptr;
+    QSpinBox* transpose_ = nullptr;
     QComboBox* midiDevice_ = nullptr;
     QListWidget* soundFonts_ = nullptr;
     QSpinBox* lines_ = nullptr;

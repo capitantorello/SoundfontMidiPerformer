@@ -20,12 +20,13 @@ TracksPane::TracksPane(QWidget* parent) : QWidget(parent) {
     auto* root = new QVBoxLayout(this);
     root->setContentsMargins(4, 4, 4, 4);
 
-    table_ = new QTableWidget(kTracks, 10, this);
+    table_ = new QTableWidget(kTracks, 11, this);
     table_->setHorizontalHeaderLabels({QStringLiteral("#"), QStringLiteral("ON"),
-                                       QStringLiteral("CH"), QStringLiteral("PRG"),
-                                       QStringLiteral("VOL"), QStringLiteral("PAN"),
-                                       QStringLiteral("REV"), QStringLiteral("CHR"),
-                                       QStringLiteral("SPLIT"), QStringLiteral("DETT")});
+                                       QStringLiteral("CH"), QStringLiteral("TRS"),
+                                       QStringLiteral("PRG"), QStringLiteral("VOL"),
+                                       QStringLiteral("PAN"), QStringLiteral("REV"),
+                                       QStringLiteral("CHR"), QStringLiteral("SPLIT"),
+                                       QStringLiteral("DETT")});
     table_->verticalHeader()->setVisible(false);
     table_->horizontalHeader()->setStretchLastSection(false);
     table_->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -49,37 +50,46 @@ TracksPane::TracksPane(QWidget* parent) : QWidget(parent) {
         channels_[row]->setCurrentIndex(row + 1);
         table_->setCellWidget(row, 2, channels_[row]);
 
+        transposes_[row] = new QSpinBox(this);
+        transposes_[row]->setRange(-kMaxTranspose, kMaxTranspose);
+        transposes_[row]->setToolTip(QStringLiteral(
+            "Semitoni della traccia: si sommano al traspose globale. "
+            "La nota in ingresso resta invariata per split e binding NOTE."));
+        table_->setCellWidget(row, 3, transposes_[row]);
+
         programs_[row] = new QComboBox(this);
         programs_[row]->setMaxVisibleItems(12);
         for (int p = 0; p < programNames.size(); ++p)
             programs_[row]->addItem(programNames.at(p), p + 1);
         programs_[row]->setCurrentIndex(0);
         programs_[row]->setToolTip(QStringLiteral("Programma GM (1–128)"));
-        table_->setCellWidget(row, 3, programs_[row]);
+        table_->setCellWidget(row, 4, programs_[row]);
 
         QWidget* volWidget = makeNumeric(0, 127, &volumes_[row], nullptr);
         QWidget* panWidget = makeNumeric(-63, 63, &pans_[row], nullptr);
-        table_->setCellWidget(row, 4, volWidget);
-        table_->setCellWidget(row, 5, panWidget);
+        table_->setCellWidget(row, 5, volWidget);
+        table_->setCellWidget(row, 6, panWidget);
 
         reverb_[row] = new QSpinBox(this);
         reverb_[row]->setRange(0, 127);
         chorus_[row] = new QSpinBox(this);
         chorus_[row]->setRange(0, 127);
-        table_->setCellWidget(row, 6, reverb_[row]);
-        table_->setCellWidget(row, 7, chorus_[row]);
+        table_->setCellWidget(row, 7, reverb_[row]);
+        table_->setCellWidget(row, 8, chorus_[row]);
 
         auto* split = new QTableWidgetItem;
         split->setFlags(Qt::ItemIsEnabled);
-        table_->setItem(row, 8, split);
+        table_->setItem(row, 9, split);
         refreshSplitLabel(row, 0, 127);
 
         auto* details = new QTableWidgetItem(QStringLiteral("..."));
         details->setFlags(Qt::ItemIsEnabled);
-        table_->setItem(row, 9, details);
+        table_->setItem(row, 10, details);
 
         connect(enabled_[row], &QCheckBox::toggled, this, &TracksPane::emitChanged);
         connect(channels_[row], qOverload<int>(&QComboBox::currentIndexChanged),
+                this, &TracksPane::emitChanged);
+        connect(transposes_[row], qOverload<int>(&QSpinBox::valueChanged),
                 this, &TracksPane::emitChanged);
         connect(programs_[row], qOverload<int>(&QComboBox::currentIndexChanged),
                 this, &TracksPane::emitChanged);
@@ -91,8 +101,8 @@ TracksPane::TracksPane(QWidget* parent) : QWidget(parent) {
     table_->resizeColumnsToContents();
     // Tutte le colonne possono essere ridimensionate dall'utente.
     table_->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
-    const int widths[] = {30, 35, 75, 190, 110, 115, 65, 65, 95, 45};
-    for (int col = 0; col < 10; ++col) table_->setColumnWidth(col, widths[col]);
+    const int widths[] = {30, 35, 75, 60, 190, 110, 115, 65, 65, 95, 45};
+    for (int col = 0; col < 11; ++col) table_->setColumnWidth(col, widths[col]);
     connect(table_, &QTableWidget::cellClicked, this, &TracksPane::onSelectionChanged);
     root->addWidget(table_, 1);
 
@@ -176,11 +186,11 @@ QWidget* TracksPane::makeNumeric(int min, int max, QSlider** slider, QSpinBox**)
 }
 
 void TracksPane::refreshSplitLabel(int row, int left, int right) {
-    QTableWidgetItem* item = table_->item(row, 8);
+    QTableWidgetItem* item = table_->item(row, 9);
     if (!item) {
         item = new QTableWidgetItem;
         item->setFlags(Qt::ItemIsEnabled);
-        table_->setItem(row, 8, item);
+        table_->setItem(row, 9, item);
     }
     item->setText(splitRangeLabel(left, right));
 }
@@ -192,8 +202,10 @@ void TracksPane::setTracks(const std::array<TrackSettings, kTracks>& tracks) {
         const auto& t = tracks[i];
         QSignalBlocker b1(enabled_[i]), b2(channels_[i]), b3(programs_[i]);
         QSignalBlocker b4(volumes_[i]), b5(pans_[i]), b6(reverb_[i]), b7(chorus_[i]);
+        QSignalBlocker b8(transposes_[i]);
         enabled_[i]->setChecked(t.enabled);
         channels_[i]->setCurrentIndex(channels_[i]->findData(t.receiveChannel));
+        transposes_[i]->setValue(clampInt(t.transpose, -kMaxTranspose, kMaxTranspose));
         const int prg = clampInt(t.program, 1, 128) - 1;
         programs_[i]->setCurrentIndex(prg);
         programs_[i]->setToolTip(QStringLiteral("%1 — GM %2")
@@ -224,6 +236,7 @@ std::array<TrackSettings, kTracks> TracksPane::tracks() const {
         auto& t = result[i];
         t.enabled = enabled_[i]->isChecked();
         t.receiveChannel = channels_[i]->currentData().toInt();
+        t.transpose = clampInt(transposes_[i]->value(), -kMaxTranspose, kMaxTranspose);
         const int prg = programs_[i]->currentData().toInt();
         t.program = prg >= 1 && prg <= 128 ? prg : 1;
         t.volume = volumes_[i]->value();

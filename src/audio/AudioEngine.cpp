@@ -328,11 +328,13 @@ bool AudioEngine::recreateSynth(int sampleRate, std::string* error) {
     return true;
 }
 
-void AudioEngine::updateState(const Scene& scene, const std::vector<MidiBinding>& bindings) {
+void AudioEngine::updateState(const Scene& scene, const std::vector<MidiBinding>& bindings,
+                              int globalTranspose) {
     auto* next = new EngineState();
     next->tracks = scene.tracks;
     next->global = scene.global;
     next->bindings = bindings;
+    next->globalTranspose = clampInt(globalTranspose, -kMaxTranspose, kMaxTranspose);
     EngineState* old = state_.exchange(next, std::memory_order_acq_rel);
     if (old) {
         std::lock_guard<std::mutex> lock(retiredMutex_);
@@ -389,8 +391,11 @@ void AudioEngine::processMidi(const MidiEvent& e) {
     //    di split/canale/enabled durante la nota non perde il rilascio.
     if (noteOff) {
         for (int i = 0; i < kTracks; ++i) {
-            if (activeNotes_.noteOff(i, channel, e.data1))
-                fluid_synth_noteoff(synth_, i, e.data1);
+            int playedNote = e.data1;
+            // La chiave è la nota grezza in ingresso: il rilascio usa la nota
+            // effettiva memorizzata all'Note On, anche se il traspose è cambiato.
+            if (activeNotes_.noteOff(i, channel, e.data1, &playedNote))
+                fluid_synth_noteoff(synth_, i, playedNote);
         }
     }
 
@@ -420,9 +425,13 @@ void AudioEngine::processMidi(const MidiEvent& e) {
         if (!channelMatches(t, channel)) continue;
         switch (status) {
             case 0x90:
+                // Lo split filtra la nota suonata (coordinata della tastiera);
+                // il traspose agisce dopo, solo sull'altezza inviata al synth.
                 if (noteInRange(t, e.data1)) {
-                    fluid_synth_noteon(synth_, i, e.data1, e.data2);
-                    activeNotes_.noteOn(i, channel, e.data1);
+                    const int played = clampInt(e.data1 + st->globalTranspose + t.transpose,
+                                                0, 127);
+                    fluid_synth_noteon(synth_, i, played, e.data2);
+                    activeNotes_.noteOn(i, channel, e.data1, played);
                 }
                 break;
             case 0xb0:

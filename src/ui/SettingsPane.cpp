@@ -61,6 +61,22 @@ SettingsPane::SettingsPane(QWidget* parent) : QWidget(parent) {
     midiLayout->addRow(QString(), midiButtons);
     root->addWidget(midi);
 
+    auto* transposeBox = new QGroupBox(QStringLiteral("Trasposizione globale"), this);
+    auto* transposeLayout = new QFormLayout(transposeBox);
+    transpose_ = new QSpinBox(transposeBox);
+    transpose_->setRange(-kMaxTranspose, kMaxTranspose);
+    transpose_->setSuffix(QStringLiteral(" st"));
+    transpose_->setToolTip(QStringLiteral(
+        "Semitoni applicati a tutte le tracce; si sommano al traspose della singola traccia. "
+        "Le note già iniziate non vengono risintetizzate."));
+    transposeLayout->addRow(QStringLiteral("Traspone tutte le tracce"), transpose_);
+    transposeLayout->addRow(new QLabel(
+        QStringLiteral("Intervallo -24..+24 semitoni. Lo split resta sulla nota suonata; "
+                       "i binding NOTE usano la nota grezza in ingresso."), transposeBox));
+    connect(transpose_, qOverload<int>(&QSpinBox::valueChanged), this,
+            &SettingsPane::globalTransposeChanged);
+    root->addWidget(transposeBox);
+
     auto* fonts = new QGroupBox(QStringLiteral("SoundFont (GM)"), this);
     auto* fontLayout = new QVBoxLayout(fonts);
     fontLayout->addWidget(new QLabel(
@@ -125,6 +141,10 @@ void SettingsPane::setSettings(const AppSettings& s) {
         const QSignalBlocker polyphonyBlocker(polyphony_);
         polyphony_->setValue(s.audio.maxPolyphony);
     }
+    {
+        const QSignalBlocker transposeBlocker(transpose_);
+        transpose_->setValue(clampInt(s.globalTranspose, -kMaxTranspose, kMaxTranspose));
+    }
     const int midiIdx = midiDevice_->findText(QString::fromStdString(s.midiInput));
     if (midiIdx >= 0) midiDevice_->setCurrentIndex(midiIdx);
     lines_->setValue(s.ui.linesPerPage);
@@ -157,6 +177,7 @@ AppSettings SettingsPane::settings() const {
     s.audio.bufferFrames = bufferFrames_->value();
     s.audio.maxPolyphony = polyphony_->value();
     s.midiInput = midiDevice_->currentText().toStdString();
+    s.globalTranspose = transpose_->value();
     s.ui.linesPerPage = lines_->value();
     s.ui.charsPerLine = chars_->value();
     s.ui.rememberLastSceneAndPage = remember_->isChecked();

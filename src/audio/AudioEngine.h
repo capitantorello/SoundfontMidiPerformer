@@ -49,7 +49,8 @@ public:
     bool setSoundFontLibrary(const std::vector<SoundFontRef>& fonts,
                              const std::string& activeId, std::string* error);
 
-    void updateState(const Scene& scene, const std::vector<MidiBinding>& bindings);
+    void updateState(const Scene& scene, const std::vector<MidiBinding>& bindings,
+                     int globalTranspose);
     void panic();
     bool popControl(ControlEvent& event);
     bool popMidi(MidiEvent& event) { return midiQueue_.pop(event); }
@@ -62,6 +63,7 @@ private:
         std::array<TrackSettings, kTracks> tracks;
         GlobalFx global;
         std::vector<MidiBinding> bindings;
+        int globalTranspose = 0;
     };
     struct FontSlot {
         std::string id;

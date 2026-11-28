@@ -69,6 +69,7 @@ QJsonObject trackJson(const TrackSettings& t) {
     o["chorusSend"] = t.chorusSend;
     o["splitLeft"] = t.splitLeft;
     o["splitRight"] = t.splitRight;
+    o["transpose"] = t.transpose;
     return o;
 }
 
@@ -86,6 +87,7 @@ TrackSettings trackFromJson(const QJsonObject& o) {
     t.chorusSend = jsonInt(o, "chorusSend", t.chorusSend);
     t.splitLeft = jsonInt(o, "splitLeft", t.splitLeft);
     t.splitRight = jsonInt(o, "splitRight", t.splitRight);
+    t.transpose = jsonInt(o, "transpose", t.transpose);
     return t;
 }
 
@@ -240,6 +242,7 @@ QJsonObject settingsJson(const AppSettings& s) {
     root["activeSoundFontId"] = QString::fromStdString(s.activeSoundFontId);
     root["activeRegistrationIndex"] = s.activeRegistrationIndex;
     root["activeScene"] = s.activeScene;
+    root["globalTranspose"] = s.globalTranspose;
 
     QJsonArray fonts;
     for (const auto& f : s.soundFonts) {
@@ -285,6 +288,7 @@ void settingsFromJson(const QJsonObject& root, AppSettings& s) {
     s.activeSoundFontId = jsonString(root, "activeSoundFontId").toStdString();
     s.activeRegistrationIndex = jsonInt(root, "activeRegistrationIndex", s.activeRegistrationIndex);
     s.activeScene = jsonInt(root, "activeScene", s.activeScene);
+    s.globalTranspose = jsonInt(root, "globalTranspose", s.globalTranspose);
 
     const QJsonArray fonts = root.value("soundFonts").toArray();
     for (const auto& v : fonts) {
@@ -434,6 +438,7 @@ void normalizeSettings(AppSettings& s) {
     s.audio.maxPolyphony = clampInt(s.audio.maxPolyphony, 16, 256);
     s.ui.linesPerPage = clampInt(s.ui.linesPerPage, 10, 200);
     s.ui.charsPerLine = clampInt(s.ui.charsPerLine, 40, 300);
+    s.globalTranspose = clampInt(s.globalTranspose, -kMaxTranspose, kMaxTranspose);
     s.activeScene = clampInt(s.activeScene, 1, kScenes);
     for (auto& r : s.registrations) {
         if (r.id.empty()) r.id = makeUuid();
@@ -452,6 +457,7 @@ void normalizeSettings(AppSettings& s) {
                 t.splitLeft = clampInt(t.splitLeft, 0, 127);
                 t.splitRight = clampInt(t.splitRight, 0, 127);
                 if (t.splitLeft > t.splitRight) std::swap(t.splitLeft, t.splitRight);
+                t.transpose = clampInt(t.transpose, -kMaxTranspose, kMaxTranspose);
             }
         }
     }
