@@ -1,0 +1,11 @@
+# Normalizzazione del testo
+* text=auto
+
+# File binari grandi: Git LFS (obbligatorio per superare il limite di 100 MB di GitHub)
+*.sf2 filter=lfs diff=lfs merge=lfs -text
+*.sf3 filter=lfs diff=lfs merge=lfs -text
+*.exe filter=lfs diff=lfs merge=lfs -text
+*.zip filter=lfs diff=lfs merge=lfs -text
+
+# File binari piccoli: senza conversioni
+*.ico binary

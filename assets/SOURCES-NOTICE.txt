@@ -1,0 +1,30 @@
+SoundfontMidiPerformer — licenza e sorgente corrispondente
+=============================================
+
+Copyright (C) 2026 SoundfontMidiPerformer contributors.
+
+SoundfontMidiPerformer è software libero distribuito ai sensi della GNU General Public
+License versione 3 (GPLv3). Il testo completo della licenza è incluso nel
+bundle come licenses/SoundfontMidiPerformer-GPLv3.txt e nel sorgente come LICENSE.
+
+Il bundle contiene una copia leggibile del sorgente corrispondente
+all'eseguibile in:
+
+    source/SoundfontMidiPerformer-src.zip
+
+L'archivio comprende il codice C++ dell'applicazione, gli script CMake e
+PowerShell, i test, la documentazione e le licenze. I SoundFont GM sono file
+dati autonomi, già inclusi in soundfonts/ con le rispettive licenze.
+
+Dipendenze terze (usate senza modifiche, con le loro licenze):
+- Qt 5.15.2 (LGPLv3) — https://www.qt.io/licensing/
+- FluidSynth 2.x e libsndfile (LGPL-2.1-or-later) — https://www.fluidsynth.org/,
+  http://www.mega-nerd.com/libsndfile/
+- RtAudio 6.0.1 (MIT), compilato SENZA backend ASIO — https://github.com/thestk/rtaudio
+- RtMidi 4.x (MIT) — https://github.com/thestk/rtmidi
+- zlib (zlib license) — https://zlib.net/
+
+Le licenze delle dipendenze incluse nel bundle sono in licenses/. I sorgenti
+non modificati delle librerie sono disponibili ai siti upstream indicati.
+Il programma non contiene codice né driver ASIO di Steinberg: usa solo
+l'API WASAPI di Windows e librerie open source.

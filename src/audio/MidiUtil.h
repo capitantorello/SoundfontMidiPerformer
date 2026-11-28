@@ -1,0 +1,92 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <vector>
+
+#include "../core/Types.h"
+
+namespace sint {
+
+struct MidiEvent {
+    std::uint8_t status = 0;
+    std::uint8_t data1 = 0;
+    std::uint8_t data2 = 0;
+};
+
+inline bool isChannelMessage(std::uint8_t status) {
+    const int high = status & 0xf0;
+    return high >= 0x80 && high <= 0xef;
+}
+
+inline bool isNoteOn(const MidiEvent& e) {
+    return (e.status & 0xf0) == 0x90 && e.data2 > 0;
+}
+
+// MIDI spec: Note On con velocity 0 equivale a Note Off.
+inline bool isNoteOff(const MidiEvent& e) {
+    const int high = e.status & 0xf0;
+    return high == 0x80 || (high == 0x90 && e.data2 == 0);
+}
+
+// RtMidi passa i byte grezzi: con il running status il primo byte è data1.
+inline MidiEvent decodeMidi(const std::vector<unsigned char>& bytes, std::uint8_t& lastStatus) {
+    MidiEvent e;
+    if (bytes.empty()) return e;
+    const std::uint8_t first = bytes[0];
+    if (first < 0x80 && lastStatus >= 0x80) {
+        e.status = lastStatus;
+        e.data1 = first;
+        e.data2 = bytes.size() > 1 ? bytes[1] : 0;
+    } else {
+        if (isChannelMessage(first)) lastStatus = first;
+        e.status = first;
+        e.data1 = bytes.size() > 1 ? bytes[1] : 0;
+        e.data2 = bytes.size() > 2 ? bytes[2] : 0;
+    }
+    return e;
+}
+
+// Tiene traccia di quali tracce hanno realmente avviato una nota, e su quale
+// canale MIDI, così il Note Off raggiunge solo quelle tracce anche se nel
+// frattempo split, canale di ricezione o stato "enabled" sono cambiati.
+class NoteTracker {
+public:
+    NoteTracker() {
+        for (auto& notes : noteToChannel_) notes.fill(-1);
+    }
+
+    void noteOn(int track, int channel, int note) {
+        if (!valid(track, note)) return;
+        noteToChannel_[track][note] = channel;
+    }
+
+    bool noteOff(int track, int channel, int note) {
+        if (!valid(track, note)) return false;
+        if (noteToChannel_[track][note] != channel) return false;
+        noteToChannel_[track][note] = -1;
+        return true;
+    }
+
+    bool has(int track, int channel, int note) const {
+        return valid(track, note) && noteToChannel_[track][note] == channel;
+    }
+
+    void clearTrack(int track) {
+        if (track >= 0 && track < kTracks) noteToChannel_[track].fill(-1);
+    }
+
+    void clearAll() {
+        for (auto& notes : noteToChannel_) notes.fill(-1);
+    }
+
+private:
+    static bool valid(int track, int note) {
+        return track >= 0 && track < kTracks && note >= 0 && note < 128;
+    }
+
+    // -1 = nota non attiva; altrimenti canale MIDI che l'ha avviata.
+    std::array<std::array<int, 128>, kTracks> noteToChannel_;
+};
+
+}  // namespace sint

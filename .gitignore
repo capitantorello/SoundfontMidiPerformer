@@ -1,0 +1,13 @@
+# Artefatti di build (rigenerabili con CMake; il bundle pronto è in dist/)
+build/
+*.obj
+
+# Log e file temporanei
+*.log
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Dati utente e scenepack generati
+library.json
+*.scenepack

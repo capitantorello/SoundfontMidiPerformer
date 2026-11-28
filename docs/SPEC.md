@@ -1,0 +1,327 @@
+# Specifica funzionale e tecnica — SoundfontMidiPerformer (Expander GM live)
+
+**Stato:** bozza analisi, pronta per l'hand-off al programmatore  
+**Destinazione:** Windows 7 SP1 e successivi, applicazione desktop nativa (x64 primario, x86 secondario)  
+**Obiettivo del progetto:** sostituire un expander multitimbrico + lettore spartiti in un unico software per esibizioni dal vivo, con latenza percepibile minima e controllo totale da MIDI/tastiera fisica.
+
+---
+
+## 1. Goal
+
+Realizzare un'applicazione Windows che:
+
+1. riceva MIDI da una tastiera come un expander GM a 16 canali e produca audio con latenza da live;
+2. organizzi il repertorio in **Registrazioni** (brani), ognuna con **10 scene** richiamabili, e in **playlist**;
+3. mostri lo spartito associato al brano e ne consenta il cambio pagina via MIDI/tasto fisico;
+4. permetta la configurazione per traccia di split, pan, reverbero e chorus, oltre alla scelta della scheda audio di output.
+
+Il successo è misurabile con: latenza MIDI→audio entro la soglia definita in §5, assenza di note bloccate durante i cambi di scena, e possibilità di eseguire tutte le azioni di controllo senza usare il mouse.
+
+---
+
+## 2. Decisioni e assunzioni (confermate / autonome)
+
+| # | Decisione | Origine |
+|---|---|---|
+| A1 | Motore **GM standard**: 128 programmi, banco 0, canale 10 = batteria. Nessun SysEx XG/GS. | Confermata dall'utente |
+| A2 | Piattaforma **Windows desktop nativo**, non web, non cross-platform. Compatibilità richiesta: **Windows 7 SP1 e successivi**. | Confermata dall'utente |
+| A3 | Il termine **"Performance"** usato dall'utente è trattato come sinonimo di **Registrazione/brano** (elemento di playlist). Se in futuro si intenderà un preset di voce Yamaha, sarà una nuova entità separata. | Assunzione documentata |
+| A4 | **Split point**: ogni traccia ha due note-limite `splitLeft` e `splitRight` (0–127); la traccia riceve solo le note con `splitLeft ≤ nota ≤ splitRight` (estremi inclusi). `0..127` = campo intero. Più tracce possono ricevere la stessa nota (layer). | Assunzione documentata |
+| A5 | UI in **italiano**, con etichette tecniche MIDI standard (CC, bank, program). | Assunzione documentata |
+| A6 | Configurazione e dati utente salvati in `%APPDATA%/SoundfontMidiPerformer/`, in JSON con numero di versione. Nessun dato segreto. | Assunzione documentata |
+| A7 | Risoluzione minima supportata **1024×600**; UI dettagliata in `docs/UI.md`. | Confermata dall'utente |
+| A8 | Spartito **integrato di default e staccabile** in finestra separata con toggle; la pagina è condivisa tra le due modalità. | Confermata dall'utente |
+
+---
+
+## 3. Requisiti funzionali
+
+Ogni requisito è scritto in forma verificabile. "Deve" = obbligatorio per la prima versione; "Dovrebbe" = desiderabile.
+
+### F1 — Avvio, stato iniziale e configurazione guidata
+
+- **F1.1** Al primo avvio l'app deve mostrare una procedura guidata con: (a) selezione dispositivo audio di output, (b) sample rate e buffer, (c) selezione dispositivo MIDI di input, (d) selezione/indicazione del SoundFont.
+- **F1.2** Se non esiste alcun dispositivo audio o MIDI, l'app deve avviarsi comunque in modalità "nessun dispositivo", mostrare un banner di errore esplicito e consentire la riconfigurazione; non deve chiudersi né generare eccezioni non gestite.
+- **F1.3** Le impostazioni devono essere persistite e ripristinate all'avvio successivo.
+
+**Accettazione:** disconnettendo tutte le periferiche e riavviando, l'app si apre, mostra il banner e permette di riconfigurare senza reinstallare.
+
+### F2 — Motore sonoro GM multitimbrico
+
+- **F2.1** Il motore deve essere un synth SoundFont (SF2/SF3) conforme GM: 16 canali simultanei, 128 programmi melodici + canale 10 percussivo, banco 0.
+- **F2.2** Deve supportare almeno: Note On/Off con velocity, Aftertouch (channel pressure), Pitch Bend, Program Change, Control Change 7 (volume), 10 (pan), 11 (expression), 64 (sustain), 91 (reverb send), 93 (chorus send), 120/123 (all notes off), 121 (reset controller).
+- **F2.3** I messaggi SysEx e i dati XG/GS devono essere **ignorati** e, se opportuno, segnalati nel log; non devono alterare lo stato del synth.
+- **F2.4** Deve essere possibile scegliere il file SoundFont da disco e cambiarlo a runtime; il cambio deve applicarsi ai canali che non stanno suonando e deve essere rifiutato con messaggio se il file non è un SF2/SF3 valido.
+- **F2.5** Devono essere forniti cinque SoundFont GM con tutti i 128 strumenti e la mappa percussioni completa, scali per RAM disponibile: TimGM6mb (5,7 MB / GPL-2.0), FluidR3 SF3 (20 MB / MIT, predefinito), MuseScore General SF3 (40 MB / MIT), FluidR3 GM SF2 (148 MB / MIT), MuseScore General HQ SF3 (82 MB su disco, circa 470 MB di RAM / MIT). Viene caricato solo il SoundFont attivo; le licenze sono in `assets/`.
+- **F2.6** Polifonia configurabile 64–256 voci, default 128; al superamento deve essere applicato voice stealing della voce più vecchia, senza crash.
+
+**Accettazione:** caricato il SoundFont, inviando Program Change 1 su ogni canale 1–16 si ottengono 16 timbri distinti; il canale 10 produce percussioni; l'invio di SysEx arbitrario non modifica il suono.
+
+### F3 — Selezione e gestione della scheda audio
+
+- **F3.1** L'app deve enumerare tutte le schede di output disponibili e permetterne la selezione da UI.
+- **F3.2** Deve usare esclusivamente l'API **WASAPI**, senza backend ASIO e senza driver di terze parti; per ciascun dispositivo devono essere mostrati sample rate (44,1 / 48 kHz) e buffer size (64, 128, 256, 512 frame), con imposizione immediata. L'elenco dispositivi è riletto all'avvio; se è vuoto l'app resta utilizzabile e segnala l'assenza di dispositivi. Il backend cambia solo alla conferma esplicita di "Applica audio".
+- **F3.2b** La polifonia massima del motore GM deve essere configurabile tra 16 e 256 voci (predefinito 128, passo 16), applicata a caldo tramite `fluid_synth_set_polyphony` senza riavviare lo stream WASAPI e persistente in `library.json` come `audio.polyphony`. Valori fuori intervallo vengono normalizzati al caricamento.
+- **F3.3** Il cambio dispositivo durante la riproduzione deve eseguire un *all notes off* prima del passaggio e riprendere l'audio senza note bloccate.
+- **F3.4** In caso di dispositivo rimosso o apertura fallita, l'audio deve fermarsi, il motivo deve essere mostrato all'utente e deve essere possibile selezionare un altro dispositivo senza riavviare l'app.
+- **F3.5** La configurazione audio scelta deve essere persistita (§ F1.3).
+
+**Accettazione:** con due dispositivi disponibili, il cambio da uno all'altro avviene in < 1 s, senza eccezioni e senza suoni residui; scollegando il dispositivo attivo compare l'errore e l'app resta utilizzabile.
+
+### F4 — Ingresso MIDI come expander
+
+- **F4.1** Deve essere possibile selezionare un dispositivo MIDI di input (o "qualsiasi dispositivo").
+- **F4.2** Ogni messaggio MIDI in ingresso deve essere indirizzato alle tracce compatibili per canale e per range di split (§ F9), con routing determinato prima della sintesi. Un `Note On` con velocity 0 e un messaggio con running status devono essere normalizzati a `Note Off`. Il rilascio va alle sole tracce che avevano avviato quella nota (canale MIDI compreso), anche se split, canale di ricezione o flag `enabled` cambiano dopo: nessuna nota può restare appesa. Un binding con "consume" non può impedire il rilascio della nota. Panic, cambio dispositivo audio, ricreazione del synth e cambio scena azzerano le note attive.
+- **F4.3** Deve essere mostrato un indicatore di attività MIDI (lampada che lampeggia al messaggio ricevuto) e un contatore messaggi/s per diagnostica.
+- **F4.4** I messaggi MIDI che corrispondono a un binding di controllo (§ F7) devono essere consumati dalla logica di controllo e **non** instradati al synth, salvo il flag "passa al synth" del singolo binding.
+- **F4.5** I messaggi di clock, transport e SysEx devono essere ignorati dal motore sonoro (GM puro), ma disponibili come sorgente per i binding se implementabili senza SysEx.
+
+**Accettazione:** una nota su canale 1 attiva solo le tracce il cui range contiene la nota e il cui canale è 1/OMNI; un CC mappato a "cambia pagina" non genera suono.
+
+### F5 — Registrazioni, 10 scene e camb-performance
+
+- **F5.1** Una **Registrazione** è un'unità di memoria nominata che contiene esattamente **10 scene** numerate 1–10.
+- **F5.2** Ogni scena deve memorizzare uno snapshot completo di: 16 configurazioni traccia, effetti globali, programmi/banchi, volumi/pan/send/split, e numero di pagina corrente dello spartito.
+- **F5.3** Il cambio scena deve applicare lo snapshot in modo atomico: *all notes off* → applicazione stato → ripresa. Nessuna nota deve rimanere accesa dopo il cambio.
+- **F5.4** La scena attiva deve essere visibile in UI e selezionabile sia da UI sia tramite i binding MIDI/tasto (§ F7).
+- **F5.5** Deve essere possibile creare, rinominare, duplicare, cancellare e riordinare Registrazioni. La cancellazione deve richiedere conferma.
+- **F5.6** Il cambio Registrazione deve caricare la scena 1 e la pagina 1, salvo diversa configurazione della Registrazione ("ricorda ultima scena/pagina", default disattivato).
+- **F5.7** Tutte le modifiche devono essere persistite automaticamente (o con salvataggio esplicito, ma con indicazione di "modifiche non salvate").
+
+**Accettazione:** creare 2 Registrazioni, impostare scene diverse, passare dall'una all'altra via MIDI: i timbri cambiano, nessuna nota resta bloccata, lo stato viene ritrovato al riavvio.
+
+### F6 — Spartiti associati e cambio pagina
+
+- **F6.1** Ogni Registrazione deve poter associare **un** file di spartito: PDF, TXT (UTF-8) o JPEG/PNG.
+- **F6.2** Il numero di pagine è determinato così: PDF = pagine effettive del documento; JPEG/PNG = 1; TXT = impaginazione automatica configurabile (default: 40 righe per pagina, 100 caratteri per riga, con andare a capo).
+- **F6.3** Devono essere supportati i comandi: pagina successiva, precedente, prima, ultima, vai a pagina N. I valori fuori intervallo devono essere saturati a 1 o all'ultima pagina senza generare errori.
+- **F6.4** Il visualizzatore deve mostrare numero pagina corrente/totale, zoom "adatta alla larghezza" e "100%", modalità a schermo intero e il toggle "stacca/riaccetta" verso finestra separata (dettagli in `docs/UI.md`).
+- **F6.5** Il caricamento del documento deve avvenire fuori dal thread audio; un file mancante/corrotto deve mostrare un placeholder di errore nello spartito **senza interrompere l'audio**.
+- **F6.6** Il cambio pagina via MIDI/tasto deve aggiornare la pagina visibile entro 100 ms e deve essere persistito nella scena corrente.
+
+**Accettazione:** associare un PDF di 12 pagine, sfogliarlo fino alla fine con un CC MIDI; superare l'ultima pagina non produce errori; riavviando l'app la pagina 12 è ancora attiva per quella scena.
+
+### F7 — Binding MIDI e tasti fisici
+
+- **F7.1** Deve esistere una tabella di **azioni** includente almeno: `Scena 1..10`, `Scena successiva`, `Scena precedente`, `Registrazione successiva`, `Registrazione precedente`, `Registrazione N`, `Playlist successiva`, `Playlist precedente`, `Pagina successiva`, `Pagina precedente`, `Pagina N`, `Panic (all notes off)`, `Mostra/Nascondi spartito`.
+- **F7.2** Ogni azione deve poter essere associata a uno o più trigger tra: Nota MIDI (con filtro canale "qualsiasi" o 1–16), Control Change (con soglia/configurazione valore), Program Change, e tasto fisico Windows.
+- **F7.3** Deve essere disponibile una modalità "impara": l'utente seleziona un'azione, preme un tasto o invia un messaggio MIDI e il binding viene registrato automaticamente.
+- **F7.4** In caso di binding multipli sulla stessa azione valgono tutti; in caso di conflitto tra azioni diverse, ha priorità il binding con l'ID più basso (ordinamento esplicito in UI) e deve essere mostrato un avviso di conflitto.
+- **F7.5** I tasti fisici devono funzionare anche quando l'applicazione non è in primo piano (hotkey globali Win32), con fallback a shortcut locali se la registrazione globale fallisce.
+- **F7.6** I binding devono essere persistiti e modificabili senza riavvio.
+
+**Mappa di default richiesta (da poter modificare):**
+
+| Azione | MIDI | Tasto fisico |
+|---|---|---|
+| Scena 1..10 | CC 81 = scena successiva, CC 80 = scena precedente | F1..F10 |
+| Registrazione succ./prec. | CC 82 / CC 83 | Ctrl+PgDn / Ctrl+PgUp |
+| Pagina succ./prec. | CC 84 / CC 85 | PgDn / PgUp |
+| Playlist succ./prec. | CC 86 / CC 87 | Ctrl+Shift+PgDn / Ctrl+Shift+PgUp |
+| Panic | CC 120 su qualsiasi canale | Esc |
+
+**Accettazione:** con l'app in background, premendo PgDn la pagina avanza; inviando CC 84 da MIDI la pagina avanza; inviando una nota mappata a "scena 3" non si sente alcuna nota (pass-through disattivato).
+
+### F8 — Playlist configurabili
+
+- **F8.1** Deve essere possibile creare playlist nominate contenenti un elenco ordinato di Registrazioni, con aggiunta, rimozione e riordino.
+- **F8.2** Selezionare un elemento deve caricare la Registrazione corrispondente (con le regole di F5.6).
+- **F8.3** Deve essere possibile passare all'elemento successivo/precedente tramite UI e tramite i binding di F7; il comportamento a fine lista (stop o wrap) deve essere configurabile, default **stop**.
+- **F8.4** La posizione corrente di ogni playlist deve essere persistita.
+- **F8.5** Una Registrazione cancellata deve essere rimossa dalle playlist che la contenevano, con avviso all'utente.
+
+**Accettazione:** creare playlist con 3 brani, navigare avanti/indietro via MIDI, chiudere e riaprire: la posizione viene mantenuta.
+
+### F9 — Configurazione delle 16 tracce
+
+- **F9.1** Per ciascuna delle 16 tracce devono essere configurabili e mostrati:
+  - `abilitata` (on/off);
+  - `canaleRicezione`: 1–16 oppure OMNI (tutti); default: traccia N → canale N, canale 10 = batteria;
+  - `bankMSB`, `bankLSB`, `programma GM` (1–128); default banchi 0 (il SoundFont è globale, scelto in Impostazioni);
+  - `volume` 0–127, `pan` L63..C..R63, `espressione` 0–127;
+  - `reverbSend` 0–127, `chorusSend` 0–127;
+  - `splitLeft` 0–127, `splitRight` 0–127 (default 0 e 127).
+- **F9.2** Validazione: `splitLeft ≤ splitRight`; se l'utente inserisce valori invertiti, l'app deve correggerli automaticamente (swap) e mostrare un avviso.
+- **F9.3** Effetti globali: reverb on/off con almeno 4 tipologie (es. "room small", "room large", "hall", "plate") e chorus on/off con almeno 3 profondità; i send di traccia devono essere indipendenti.
+- **F9.4** Le modifiche a pan, send, volume e split devono essere applicate **a caldo**, senza riavviare note o scene, e senza glitch udibili.
+- **F9.5** Deve essere possibile copiare la configurazione di una traccia a un'altra e azzerare una traccia ai valori GM di default.
+
+**Accettazione:** impostare traccia 1 = OMNI con split 0–59 e traccia 2 = OMNI con split 60–127, programmi diversi: suonando Do3 si sente solo il timbro 1, suonando Do4 solo il timbro 2; impostando entrambi i range 0–127 si sentono entrambi (layer).
+
+### F10 — Aspetti non funzionali e stabilità
+
+- **F10.1** Latenza MIDI→audio, misurata con loopback MIDI + registrazione dell'uscita audio, configurazione 48 kHz / 128 frame / WASAPI: **mediana ≤ 6 ms, p95 ≤ 10 ms**, su hardware di riferimento dichiarato nel README.
+- **F10.2** Il thread audio non deve eseguire allocazioni dinamiche, I/O su file, logging sincronico né attendere mutex UI; deve usare code lock-free per comandi MIDI e parametri.
+- **F10.3** Aggiornamenti UI derivati da eventi MIDI devono essere limitati a 30 Hz per evitare sovraccarico grafico.
+- **F10.4** Con 128 voci attive su un PC di riferimento (es. Ryzen 5 3600 / equivalente), uso CPU del processo < 40% e nessun dropout audio in 10 minuti di test.
+- **F10.5** L'app deve registrare in un file di log locale (con timestamp) errori audio/MIDI, dispositivi collegati/scollegati e binding attivati; non deve registrare dati sensibili.
+- **F10.6** Tutti i file di configurazione devono essere scritti in modo atomico (scrittura temporanea + rename) e lettura deve tollerare JSON corrotto ripristinando i default con avviso.
+
+### F11 — Esportazione/importazione della libreria in un unico file
+
+- **F11.1** L'app deve poter **esportare** in un singolo file tutte le Registrazioni e le Playlist, con le relative scene, parametri delle 16 tracce, effetti globali, pagine correnti e spartiti associati.
+- **F11.2** L'app deve poter **importare** lo stesso file ripristinando Registrazioni e Playlist; l'import deve funzionare anche su un profilo utente vuoto.
+- **F11.3** Formato del file: archivio **ZIP** con estensione `.scenepack`, contenente `manifest.json`, `library.json` e le risorse incorporate sotto `scores/` (e, se richiesto, `soundfonts/`). Il manifest deve contenere: `formatVersion`, data esportazione, versione app, conteggi e checksum SHA-256 di ogni voce.
+- **F11.4** Deve essere possibile scegliere l'ambito di esportazione: **Tutto** oppure **Selezione** (Registrazioni selezionate + Playlist che le contengono). L'esportazione di una Playlist deve includere automaticamente tutte le Registrazioni da essa referenziate.
+- **F11.5** Opzioni di esportazione: **Includi spartiti** (default attivo) e **Includi SoundFont** (default disattivo, con avviso di dimensione prima di procedere). Se uno spartito referenziato non è più disponibile, l'export deve segnalarlo e proseguire solo dopo conferma, mantenendo il riferimento originale.
+- **F11.6** Prima dell'import l'app deve mostrare un'**anteprima** con: numero Registrazioni, numero Playlist, numero spartiti incorporati, dimensione totale e versione del file. L'utente sceglie la modalità: **Unisci** (default) o **Sostituisci tutto** (con conferma e backup automatico della libreria corrente).
+- **F11.7** In caso di conflitto di UUID durante l'Unisci, l'utente deve poter scegliere per ogni collisione: `Crea copia con nuovo UUID` (default), `Sostituisci esistente`, `Mantieni esistente`. Con `Crea copia` gli ID delle Registrazioni importate devono essere riscritti anche nelle Playlist importate che li referenziano (remap old→new).
+- **F11.8** L'import deve essere **transazionale**: il file viene validato (ZIP, manifest, versione, checksum) ed estratto in una cartella temporanea; solo al successo la libreria corrente viene aggiornata in modo atomico. In caso di errore non deve essere modificato alcun dato esistente.
+- **F11.9** Le risorse incorporate devono essere estratte in `%APPDATA%/SoundfontMidiPerformer/imported/<packId>/` e i riferimenti `ScoreRef.path` aggiornati di conseguenza. I riferimenti non incorporati restano assoluti e, se il file manca, mostrano il placeholder di errore (F6.5).
+- **F11.10** Il file `.scenepack` **non** include impostazioni audio/MIDI, binding di controllo, preferenze UI o file di log; queste restano locali alla macchina.
+- **F11.11** Versione del formato: `formatVersion = 1`. Un file con versione successiva deve essere rifiutato con messaggio chiaro e senza modifiche; versioni precedenti vengono migrate automaticamente quando possibile.
+- **F11.12** Dimensioni: oltre 200 MB l'app deve mostrare un avviso di conferma; oltre 2 GB l'operazione deve essere rifiutata con messaggio.
+- **F11.13** L'esportazione e l'importazione devono mostrare avanzamento non bloccante e non devono mai intervenire sul thread audio.
+
+**Accettazione:** esportare una libreria con 3 Registrazioni, 2 Playlist e 3 PDF embeddate; azzerare il profilo; importare il file: le 10 scene per Registrazione, i parametri traccia, le pagine correnti, l'ordine delle Playlist e `currentIndex` risultano identici e gli spartiti si aprono. Ripetendo l'import sullo stesso profilo con `Crea copia`, si ottengono 6 Registrazioni senza UUID duplicati e le Playlist importate puntano alle copie. Un `.scenepack` con checksum alterato viene rifiutato senza modificare la libreria.
+
+---
+
+## 4. Modello dati (entità e validazione)
+
+```text
+AppSettings {
+  version: int,
+  audio: { deviceId, api: WASAPI, sampleRate, bufferFrames, polyphony: 16..256 },
+  midi: { inputDeviceId | "any" },
+  soundFonts: [ SoundFont ],
+  activeSoundFontId: string,
+  shortcuts: [ MidiBinding ],
+  ui: { language: "it", scoreFullscreen: bool }
+}
+
+SoundFont { id: uuid, path: string, displayName: string, valid: bool }
+
+Registration {
+  id: uuid, name: string, order: int,
+  rememberLastSceneAndPage: bool (default false),
+  score: ScoreRef | null,
+  scenes: [ Scene x10 ]
+}
+
+Scene {
+  index: 1..10, name: string,
+  tracks: [ TrackSettings x16 ],
+  global: { reverbOn, reverbType, chorusOn, chorusDepth },
+  page: int >= 1
+}
+
+TrackSettings {
+  index: 0..15, enabled: bool,
+  receiveChannel: 1..16 | "OMNI",
+  bankMSB: 0..127, bankLSB: 0..127, program: 1..128,
+  volume: 0..127, expression: 0..127, pan: -63..63,
+  reverbSend: 0..127, chorusSend: 0..127,
+  splitLeft: 0..127, splitRight: 0..127   // splitLeft <= splitRight
+}
+
+ScoreRef {
+  path: string,                 // percorso assoluto locale, aggiornato all'import
+  embeddedPath: string | null,  // "scores/<scoreId>.<ext>" dentro il .scenepack
+  scoreId: uuid,
+  kind: PDF|TXT|IMAGE,
+  linesPerPage: int, charsPerLine: int,
+  sha256: string | null         // checksum del file incorporato
+}
+
+Playlist { id: uuid, name: string, items: [ registrationId ], currentIndex: int, wrap: bool }
+
+MidiBinding {
+  id: int (priorità), action: Action,
+  trigger: { type: NOTE|CC|PROGRAM|KEY, channel: ANY|1..16,
+             noteOrCcOrKey: int, valueRule: ANY|EQUALS|MIN, value: int },
+  consume: bool (default true)
+}
+
+// Contenuto di un file .scenepack (ZIP)
+LibraryPackage {
+  manifest.json: {
+    formatVersion: 1, appVersion: string, exportedAt: ISO8601,
+    scope: ALL|SELECTION, options: { includeScores: bool, includeSoundFonts: bool },
+    counts: { registrations: int, playlists: int, scores: int, soundFonts: int },
+    entries: [ { path: string, bytes: int, sha256: string } ]
+  },
+  library.json: {
+    registrations: [ Registration ],
+    playlists: [ Playlist ]
+  },
+  scores/: [ <scoreId>.pdf | <scoreId>.txt | <scoreId>.jpg ... ],
+  soundfonts/: [ <soundFontId>.sf2 | <soundFontId>.sf3 ]   // opzionale
+}
+```
+
+**Regole di validazione:** UUID univoci; `Scene` sempre 10 elementi indicizzati 1–10; `TrackSettings` sempre 16 elementi indicizzati 0–15; `Playlist.items` può contenere solo ID di Registrazioni esistenti; versione JSON superiore a quella supportata → rifiuto con messaggio, non sovrascrittura. Per i `.scenepack`: ogni voce del manifest deve corrispondere a un file presente con checksum valido; `library.json` deve contenere solo ID di Registrazioni presenti nel pacchetto o già in locale (in quest'ultimo caso solo in modalità Unisci); le Playlist con riferimenti risolti via remap devono essere riscritte prima del salvataggio.
+
+---
+
+## 5. Architettura e tecnologie designate
+
+| Livello | Scelta | Motivo |
+|---|---|---|
+| Linguaggio | C++20 | Controllo del thread audio e latenza |
+| UI | Qt **5.15.2 LTS** Widgets + QtPdf 5.15 (o PDFium diretto) | Ultima versione Qt con supporto Windows 7; PDF, JPEG/PNG e TXT, finestre multiple |
+| Sintesi | FluidSynth 2.4+ (SF2/SF3, GM) | Motore SoundFont maturo e leggero |
+| Audio I/O | RtAudio 6.0.1 compilato senza ASIO, solo backend WASAPI | Selezione dispositivi e callback di bassa latenza, senza licenze proprietarie |
+| MIDI I/O | RtMidi 4.x (Windows Multimedia) | Ingresso MIDI con timestamp |
+| JSON | `nlohmann/json` o `QJsonDocument` | Persistenza leggibile e versionabile |
+| Archivio `.scenepack` | minizip/zlib + SHA-256 | File unico, compatibile Win7, con verifica integrità |
+| Build | CMake + MSVC **2019 (v142)**, Windows 8.1 SDK, `WINVER=_WIN32_WINNT=0x0601`, x64 primario e x86 secondario | Toolchain che supporta Windows 7 SP1; evitare MinCore.lib |
+| Hotkey globali | Win32 `RegisterHotKey`, fallback `QShortcut` | Funzionamento in background |
+| Dati | `%APPDATA%/SoundfontMidiPerformer/` (JSON + log + SoundFont opzionale) | Convenzione Windows |
+
+**Vincolo architetturale:** FluidSynth deve essere pilotato in modalità *render* (`fluid_synth_process` o equivalente) dentro il callback audio di RtAudio; non deve aprire in autonomia un dispositivo audio. I comandi MIDI e i cambi parametro devono passare da code lock-free verso il thread audio. Le operazioni pesanti (caricamento SF2, PDF, scrittura JSON) restano sul thread UI.
+
+**Vincoli Windows 7:** Qt 6 non supporta Win7; usare Qt 5.15.2 con stile Fusion, Segoe UI e scaling esplicito a 100%. L'installer deve includere l'UCRT redistribuibile. Il modulo QtPdf di Qt 5.15 è *technology preview*: se non disponibile nella toolchain, usare PDFium diretto mantenendo identica la UI descritta in `docs/UI.md`.
+
+**Nota di licenza (distribuzione):** SoundfontMidiPerformer è distribuito sotto GPLv3. RtAudio è compilato senza la feature `asio`: nessun codice, SDK o driver Steinberg è presente nel bundle e non serve alcun accordo con Steinberg. Il bundle contiene `licenses/SoundfontMidiPerformer-GPLv3.txt`, `licenses/SOURCES-NOTICE.txt` e il sorgente corrispondente in `source/SoundfontMidiPerformer-src.zip`. Le condizioni di Qt, FluidSynth e dei SoundFont restano quelle dichiarate nel README.
+
+---
+
+## 6. Fuori scope (prima versione)
+
+- Host VST/AU o effetti terzi; solo internal reverb/chorus del synth.
+- Supporto XG/GS completo e SysEx (per scelta esplicita dell'utente).
+- Registrazione audio o MIDI, sequencer, loop, metronomo.
+- Riconoscimento automatico accordi, trasposizione, quantizzazione.
+- UI touch, versione mobile/web, sincronizzazione cloud, download spartiti.
+- Routing MIDI in uscita verso dispositivi esterni (oltre al synth interno).
+- Multi-output per canale (un solo stereo out per dispositivo selezionato).
+- Esportazione di impostazioni audio/MIDI, binding, preferenze UI o log nel `.scenepack` (F11.10).
+
+---
+
+## 7. Sequenza di implementazione consigliata (per il programmatore)
+
+1. **F1 + F3 + F2 + F4**: scheletro audio/MIDI, mettere in piedi il loop a bassa latenza e misurare F10.1 prima di aggiungere il resto.
+2. **F9**: motore di routing e configurazione traccia; verificare F9 con test MIDI automatici.
+3. **F5 + F8**: modello dati, serializzazione, scene e playlist.
+4. **F6**: visualizzatore spartiti e paginazione.
+5. **F7**: binding MIDI/tasti e impostazione dei default.
+6. **F10.5/F10.6**: log, atomicità, test di stabilità.
+7. **F11**: import/export `.scenepack` con anteprima, merge transazionale e test di round-trip.
+
+**Rischio da tenere sotto controllo:** FluidSynth potrebbe non esporre i send di reverb/chorus per canale con la semantica richiesta in F9.3; in quel caso il programmatore deve implementare il mix dei send nel livello audio (bus separati) senza superare la soglia di latenza di F10.1, oppure segnalare il limite prima di procedere.
+
+---
+
+## 8. Criteri di collaudo end-to-end
+
+1. Avviare con WASAPI a 48 kHz/128 frame: il test di loopback riporta p95 ≤ 10 ms.
+2. Caricare un SF2 GM, suonare una nota su canale 1: si sente il pianoforte; su canale 10: si sente la batteria.
+3. Configurare split a metà tastiera su due tracce OMNI: i due lati producono timbri diversi.
+4. Richiamare le 10 scene via F1–F10 e via CC 80/81: ogni scena ripristina programmi/pan/send/split; nessuna nota rimane accesa.
+5. Associare un PDF a una Registrazione, sfogliarlo con PgDn/CC 84 e verificare la persistenza della pagina.
+6. Creare una playlist di 3 brani, navigare con Ctrl+PgDn e verificare la persistenza alla riapertura.
+7. Cambiare scheda audio e dispositivo MIDI a caldo: nessun crash, errore mostrato se dispositivo assente.
+8. Inviare un SysEx XG e verificare che non alteri il suono (GM puro, A1).
+9. Corrompere un file JSON di configurazione: l'app ripristina i default, mostra un avviso e non sovrascrive il file corrotto con dati persi.
+10. Round-trip `.scenepack`: esporta → azzera profilo → importa → verifica scene, tracce, pagine, playlist e spartiti incorporati; importa di nuovo scegliendo "Crea copia" e verifica remap degli ID; importa un file con checksum alterato e verifica che la libreria resti invariata.
+
+---
+
+## 9. Note aperte per l'hand-off
+
+- Nessuna domanda bloccante rimasta: sono state confermate le scelte su motore (GM standard), piattaforma (Windows 7+ nativo), spartito (integrato + staccabile) e risoluzione minima (1024×600).
+- L'interfaccia è specificata separatamente in `docs/UI.md` e ha priorità di discussione prima dell'implementazione.
+- Se in seguito l'utente intendesse per "Performance" un preset Yamaha distinto dalla Registrazione, aggiungere una nuova entità e relativo binding senza modificare il modello delle 10 scene (vedi A3).
+- Nome del prodotto: **SoundfontMidiPerformer**. L'eseguibile distribuito è un bundle a file unico (`SoundfontMidiPerformer.exe`) che incorpora applicazione, DLL e SoundFont GM predefinito.
