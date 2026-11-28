@@ -83,6 +83,25 @@ void testTransposedNoteOff() {
     check(!tracker.noteOff(0, 2, 60), "secondo Note Off non rilascia nulla");
 }
 
+void testControlFilters() {
+    TrackSettings t;
+    check(acceptsControlChange(t, 1) && acceptsControlChange(t, 64) &&
+              acceptsControlChange(t, 7) && acceptsPitchBend(t),
+          "controlli abilitati di default");
+
+    t.receiveModulation = false;
+    check(!acceptsControlChange(t, 1), "CC1 disabilitato");
+    check(acceptsControlChange(t, 64) && acceptsControlChange(t, 7),
+          "disabilitare CC1 non blocca gli altri CC");
+
+    t.receiveSustain = false;
+    check(!acceptsControlChange(t, 64), "CC64 disabilitato");
+    check(acceptsControlChange(t, 121), "reset controller non è filtrato");
+
+    t.receivePitchBend = false;
+    check(!acceptsPitchBend(t), "pitch bend disabilitato");
+}
+
 }  // namespace
 
 int main() {
@@ -90,6 +109,7 @@ int main() {
     testRunningStatus();
     testNoteTracker();
     testTransposedNoteOff();
+    testControlFilters();
     if (failures == 0) std::cout << "Tutti i test MIDI sono passati.\n";
     return failures == 0 ? 0 : 1;
 }

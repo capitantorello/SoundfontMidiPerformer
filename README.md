@@ -23,6 +23,7 @@ Per lo scenario del tastierista dal vivo con master keyboard, PC anche economico
 - Polifonia massima selezionabile in **Impostazioni → Audio** (16–256 voci, predefinito 128): il cambiamento è immediato, senza riavviare l'audio, e viene salvato in `library.json`.
 - 16 tracce con canale di ricezione (OMNI o 1–16), programma GM (nome visibile nella colonna PRG), bank, volume, pan, send riverbero/chorus e split point sinistro/destro inclusivi.
 - Trasposizione a semitoni globale (**Impostazioni → Trasposizione globale**) e per singola traccia (colonna **TRS**): si sommano, intervallo −24..+24 ciascuna. Lo split e i binding NOTE restano sulla nota grezza in ingresso; i `Note Off` rilasciano sempre la nota effettivamente suonata.
+- Per ogni traccia si può abilitare separatamente la ricezione di **sustain (CC 64)**, **modulazione (CC 1)** e **pitch bend**: le opzioni sono in **Tracce → Avanzate** e sono attive di default. Disabilitandone una, il canale GM viene riportato a riposo (sustain/modulazione a 0, bend centrato).
 - 10 scene per ogni registrazione con effetti globali per scena.
 - Spartito PDF, TXT o immagine associato al brano, con cambio pagina MIDI/tasto, zoom e finestra staccabile/schermo intero.
 - Playlist configurabili con navigazione, ciclicità e doppio clic per scegliere un brano.
@@ -102,6 +103,7 @@ Le mappe sono modificabili nella scheda **Controlli**.
 - La latenza dipende da dispositivo e buffer: 48 kHz con 128 frame è il punto di partenza consigliato.
 - La polifonia massima (16–256 voci, predefinito 128) si cambia in **Impostazioni → Audio** e viene applicata subito, senza riavviare il stream: ridurla a 64 o 32 alleggerisce la CPU sui PC meno potenti.
 - Il traspose globale e quello di traccia (−24..+24 semitoni) si sommano e vengono applicati alle nuove note; le note già iniziate mantengono l'altezza precedente fino al rilascio. Il traspose globale è una preferenza dell'app e non viene incluso nel `.scenepack`; quello per traccia fa parte dello snapshot della scena.
+- I filtri sustain/modulazione/pitch bend per traccia agiscono solo sul synth: i binding globali e il MIDI learn continuano a vedere tutti i messaggi in ingresso. I flag sono salvati nello snapshot della scena e viaggiano nel `.scenepack`.
 - Per Windows 7 è necessario il redistributable VC++ 2015–2019 x64 (UCRT inclusa).
 - QtPdf in Qt 5.15 è una technology preview: il rendering di PDF complessi può presentare limitazioni.
 

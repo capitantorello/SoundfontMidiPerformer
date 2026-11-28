@@ -70,6 +70,9 @@ QJsonObject trackJson(const TrackSettings& t) {
     o["splitLeft"] = t.splitLeft;
     o["splitRight"] = t.splitRight;
     o["transpose"] = t.transpose;
+    o["receiveSustain"] = t.receiveSustain;
+    o["receivePitchBend"] = t.receivePitchBend;
+    o["receiveModulation"] = t.receiveModulation;
     return o;
 }
 
@@ -88,6 +91,11 @@ TrackSettings trackFromJson(const QJsonObject& o) {
     t.splitLeft = jsonInt(o, "splitLeft", t.splitLeft);
     t.splitRight = jsonInt(o, "splitRight", t.splitRight);
     t.transpose = jsonInt(o, "transpose", t.transpose);
+    // Configurazioni scritte prima di questi campi devono mantenere il
+    // comportamento storico: tutti i controlli abilitati.
+    t.receiveSustain = jsonBool(o, "receiveSustain", t.receiveSustain);
+    t.receivePitchBend = jsonBool(o, "receivePitchBend", t.receivePitchBend);
+    t.receiveModulation = jsonBool(o, "receiveModulation", t.receiveModulation);
     return t;
 }
 

@@ -29,6 +29,17 @@ inline bool isNoteOff(const MidiEvent& e) {
     return high == 0x80 || (high == 0x90 && e.data2 == 0);
 }
 
+// Filtri per traccia sui controlli che non sono note. I messaggi non
+// esplicitamente disabilitati (per esempio CC 7, 120, 121, 123) restano
+// instradati come prima alle tracce compatibili per canale.
+inline bool acceptsControlChange(const TrackSettings& t, int cc) {
+    if (cc == 1) return t.receiveModulation;
+    if (cc == 64) return t.receiveSustain;
+    return true;
+}
+
+inline bool acceptsPitchBend(const TrackSettings& t) { return t.receivePitchBend; }
+
 // RtMidi passa i byte grezzi: con il running status il primo byte è data1.
 inline MidiEvent decodeMidi(const std::vector<unsigned char>& bytes, std::uint8_t& lastStatus) {
     MidiEvent e;

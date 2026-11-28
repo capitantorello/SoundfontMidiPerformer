@@ -1,6 +1,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTemporaryDir>
@@ -39,6 +40,11 @@ void testTypes() {
     check(defaultSettings().globalTranspose == 0, "traspose globale predefinito");
     check(defaultSettings().registrations[0].scenes[0].tracks[0].transpose == 0,
           "traspose traccia predefinito");
+    const AppSettings defaults = defaultSettings();
+    const auto& defaultTrack = defaults.registrations[0].scenes[0].tracks[0];
+    check(defaultTrack.receiveSustain && defaultTrack.receivePitchBend &&
+              defaultTrack.receiveModulation,
+          "controlli ricevuti predefiniti");
     AppSettings clamped = defaultSettings();
     clamped.audio.maxPolyphony = 999;
     normalizeSettings(clamped);
@@ -68,6 +74,9 @@ void testJsonRoundTrip() {
     original.registrations[0].scenes[3].tracks[7].splitRight = 72;
     original.registrations[0].scenes[3].tracks[7].pan = -20;
     original.registrations[0].scenes[3].tracks[7].transpose = 7;
+    original.registrations[0].scenes[3].tracks[7].receiveSustain = false;
+    original.registrations[0].scenes[3].tracks[7].receivePitchBend = false;
+    original.registrations[0].scenes[3].tracks[7].receiveModulation = false;
     original.bindings.push_back([]() {
         MidiBinding b;
         b.id = 999;
@@ -87,10 +96,32 @@ void testJsonRoundTrip() {
     const auto& t = restored.registrations[0].scenes[3].tracks[7];
     check(t.splitLeft == 48 && t.splitRight == 72 && t.pan == -20, "split/pan dopo JSON");
     check(t.transpose == 7, "traspose traccia dopo JSON");
+    check(!t.receiveSustain && !t.receivePitchBend && !t.receiveModulation,
+          "filtri controlli dopo JSON");
     check(restored.globalTranspose == -5, "traspose globale dopo JSON");
     check(restored.audio.sampleRate == 44100 && restored.audio.api == "WASAPI", "audio dopo JSON");
     check(restored.audio.maxPolyphony == 64, "polifonia dopo JSON");
     check(restored.bindings.size() == original.bindings.size(), "binding dopo JSON");
+
+    // Una library.json scritta prima dell'aggiunta dei flag non li contiene.
+    QJsonArray legacyScenes;
+    QJsonObject legacyScene;
+    QJsonArray legacyTracks;
+    legacyTracks.append(QJsonObject{{QStringLiteral("enabled"), true}});
+    legacyScene.insert(QStringLiteral("tracks"), legacyTracks);
+    legacyScenes.append(legacyScene);
+    QJsonObject legacyReg;
+    legacyReg.insert(QStringLiteral("scenes"), legacyScenes);
+    QJsonArray legacyRegs;
+    legacyRegs.append(legacyReg);
+    QJsonObject legacyRoot;
+    legacyRoot.insert(QStringLiteral("registrations"), legacyRegs);
+    AppSettings legacySettings;
+    applySettingsJson(legacyRoot, legacySettings);
+    const auto& legacyTrack = legacySettings.registrations[0].scenes[0].tracks[0];
+    check(legacyTrack.receiveSustain && legacyTrack.receivePitchBend &&
+              legacyTrack.receiveModulation,
+          "flag assenti mantengono il comportamento storico");
 }
 
 void testZip(QTemporaryDir& dir) {
@@ -114,6 +145,7 @@ void testPack(QTemporaryDir& dir) {
     r.name = "Brano con spartito";
     settings.globalTranspose = 3;
     r.scenes[0].tracks[0].transpose = -2;
+    r.scenes[0].tracks[0].receiveSustain = false;
     const QString scorePath = QDir(dir.path()).filePath("score.txt");
     QFile f(scorePath);
     check(f.open(QIODevice::WriteOnly | QIODevice::Truncate), "creazione file spartito di test");
@@ -146,6 +178,8 @@ void testPack(QTemporaryDir& dir) {
     check(imported.registrations.size() == 2, "conflitto crea copia");
     check(imported.registrations[1].scenes[0].tracks[0].transpose == -2,
           "traspose traccia preservato nel pack");
+    check(!imported.registrations[1].scenes[0].tracks[0].receiveSustain,
+          "filtro sustain preservato nel pack");
     check(imported.globalTranspose == 0, "traspose globale non importato dal pack");
     check(imported.registrations[1].score.has_value(), "spartito importato");
     const QString extracted = QString::fromStdString(imported.registrations[1].score->path);

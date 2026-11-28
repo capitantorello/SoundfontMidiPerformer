@@ -25,6 +25,9 @@ struct TrackSettings {
     int splitLeft = 0;
     int splitRight = 127;
     int transpose = 0;  // semitoni, -24..24; si somma al traspose globale
+    bool receiveSustain = true;    // CC 64
+    bool receivePitchBend = true;  // messaggi 0xE0
+    bool receiveModulation = true; // CC 1
 };
 
 struct GlobalFx {
