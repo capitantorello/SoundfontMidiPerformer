@@ -55,6 +55,47 @@ MidiBinding binding(int id, const std::string& action, const std::string& type, 
     return b;
 }
 
+// Le configurazioni con 10 scene non avevano i binding per le scene 11..32 né
+// la selezione diretta via CC: li aggiunge senza sovrascrivere quelli già rimappati.
+void ensureSceneBindings(AppSettings& s) {
+    // Migrazione dalla mappa CC 40..71 usata da una build interna: se tutte le
+    // scene hanno ancora quella coppia, riscrive i CC evitando di rubare CC 64.
+    bool oldCcMap = true;
+    for (int scene = 1; scene <= kScenes && oldCcMap; ++scene) {
+        const std::string action = actionName(static_cast<Action>(
+            static_cast<int>(Action::Scene1) + scene - 1));
+        oldCcMap = std::any_of(s.bindings.begin(), s.bindings.end(), [&](const MidiBinding& b) {
+            return b.action == action && b.triggerType == "CC" && b.value == 39 + scene;
+        });
+    }
+    if (oldCcMap) {
+        for (auto& b : s.bindings) {
+            const auto action = actionFromName(b.action);
+            if (b.triggerType != "CC" || !action ||
+                *action < Action::Scene1 || *action > Action::Scene32)
+                continue;
+            const int scene = static_cast<int>(*action) - static_cast<int>(Action::Scene1) + 1;
+            b.value = sceneCc(scene);
+        }
+    }
+
+    int nextId = 0;
+    for (const auto& b : s.bindings) nextId = std::max(nextId, b.id);
+    for (int scene = 1; scene <= kScenes; ++scene) {
+        const std::string action = actionName(static_cast<Action>(
+            static_cast<int>(Action::Scene1) + scene - 1));
+        const auto hasType = [&](const std::string& type) {
+            return std::any_of(s.bindings.begin(), s.bindings.end(), [&](const MidiBinding& b) {
+                return b.action == action && b.triggerType == type;
+            });
+        };
+        if (!hasType("KEY"))
+            s.bindings.push_back(binding(++nextId, action, "KEY", sceneKeyCode(scene)));
+        if (!hasType("CC"))
+            s.bindings.push_back(binding(++nextId, action, "CC", sceneCc(scene)));
+    }
+}
+
 QJsonObject trackJson(const TrackSettings& t) {
     QJsonObject o;
     o["enabled"] = t.enabled;
@@ -389,10 +430,13 @@ AppSettings defaultSettings() {
     s.bindings.push_back(binding(id++, "Playlist successiva", "CC", 86));
     s.bindings.push_back(binding(id++, "Playlist precedente", "CC", 87));
     s.bindings.push_back(binding(id++, "Panic (all notes off)", "CC", 120));
-    for (int i = 0; i < kScenes; ++i)
-        s.bindings.push_back(binding(id++, actionName(static_cast<Action>(
-                                         static_cast<int>(Action::Scene1) + i)),
-                                     "KEY", 0x70 + i));
+    for (int i = 0; i < kScenes; ++i) {
+        const int scene = i + 1;
+        const std::string action = actionName(static_cast<Action>(
+            static_cast<int>(Action::Scene1) + i));
+        s.bindings.push_back(binding(id++, action, "KEY", sceneKeyCode(scene)));
+        s.bindings.push_back(binding(id++, action, "CC", sceneCc(scene)));
+    }
     s.bindings.push_back(binding(id++, "Pagina successiva", "KEY", 0x22));       // PgDn
     s.bindings.push_back(binding(id++, "Pagina precedente", "KEY", 0x21));       // PgUp
     s.bindings.push_back(binding(id++, "Registrazione successiva", "KEY", 0x100 | 0x22));
@@ -450,6 +494,7 @@ void normalizeSettings(AppSettings& s) {
     s.activeScene = clampInt(s.activeScene, 1, kScenes);
     for (auto& r : s.registrations) {
         if (r.id.empty()) r.id = makeUuid();
+        for (int i = 0; i < kScenes; ++i) r.scenes[i].index = i + 1;
         for (auto& sc : r.scenes) {
             sc.page = std::max(1, sc.page);
             sc.global.reverbType = clampInt(sc.global.reverbType, 0, 3);
@@ -473,6 +518,7 @@ void normalizeSettings(AppSettings& s) {
         if (p.id.empty()) p.id = makeUuid();
         p.currentIndex = std::max(0, p.currentIndex);
     }
+    ensureSceneBindings(s);
     std::sort(s.bindings.begin(), s.bindings.end(),
               [](const MidiBinding& a, const MidiBinding& b) { return a.id < b.id; });
 }

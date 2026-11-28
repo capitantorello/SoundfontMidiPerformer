@@ -7,6 +7,7 @@
 #include <QTemporaryDir>
 #include <QString>
 
+#include <algorithm>
 #include <cstdlib>
 #include <iostream>
 #include <string>
@@ -32,9 +33,18 @@ void check(bool condition, const std::string& message) {
 
 void testTypes() {
     check(actionName(Action::Scene1) == "Scena 1", "nome azione Scena 1");
+    check(actionName(Action::Scene32) == "Scena 32", "nome azione Scena 32");
+    check(actionFromName("Scena 32") == Action::Scene32, "azione da nome Scena 32");
     check(actionFromName("Pagina successiva") == Action::PageNext, "azione da nome");
     check(!actionFromName("inesistente").has_value(), "azione sconosciuta");
-    check(allActionNames().size() > 20, "elenco azioni");
+    check(allActionNames().size() > 40, "elenco azioni");
+    check(kScenes == 32, "numero scene");
+    check(sceneCc(1) == 20 && sceneCc(12) == 31 && sceneCc(13) == 33 && sceneCc(32) == 52,
+          "CC selezione scena");
+    check(sceneKeyCode(1) == 0x70 && sceneKeyCode(12) == 0x7B &&
+              sceneKeyCode(13) == 0x170 && sceneKeyCode(24) == 0x17B &&
+              sceneKeyCode(25) == 0x470 && sceneKeyCode(32) == 0x477,
+          "codici tasto scene");
     check(clampInt(200, 0, 127) == 127 && clampInt(-5, 0, 127) == 0, "clampInt");
     check(defaultSettings().audio.maxPolyphony == 128, "polifonia predefinita");
     check(defaultSettings().globalTranspose == 0, "traspose globale predefinito");
@@ -70,6 +80,12 @@ void testJsonRoundTrip() {
     original.audio.maxPolyphony = 64;
     original.globalTranspose = -5;
     original.registrations[0].name = "Brano di prova";
+    Registration second = original.registrations[0];
+    second.id = makeUuid();
+    second.name = "Secondo brano";
+    original.registrations.push_back(second);
+    original.playlists[0].items = {second.id, original.registrations[0].id};
+    original.playlists[0].currentIndex = 1;
     original.registrations[0].scenes[3].tracks[7].splitLeft = 48;
     original.registrations[0].scenes[3].tracks[7].splitRight = 72;
     original.registrations[0].scenes[3].tracks[7].pan = -20;
@@ -77,6 +93,9 @@ void testJsonRoundTrip() {
     original.registrations[0].scenes[3].tracks[7].receiveSustain = false;
     original.registrations[0].scenes[3].tracks[7].receivePitchBend = false;
     original.registrations[0].scenes[3].tracks[7].receiveModulation = false;
+    original.registrations[0].scenes[31].name = "Scena finale";
+    original.registrations[0].scenes[31].tracks[0].program = 42;
+    original.activeScene = 32;
     original.bindings.push_back([]() {
         MidiBinding b;
         b.id = 999;
@@ -93,11 +112,17 @@ void testJsonRoundTrip() {
     applySettingsJson(json, restored);
     check(restored.registrations.size() == original.registrations.size(), "numero brani dopo JSON");
     check(restored.registrations[0].name == original.registrations[0].name, "nome brano dopo JSON");
+    check(restored.playlists[0].items == original.playlists[0].items, "ordine playlist dopo JSON");
+    check(restored.playlists[0].currentIndex == 1, "posizione playlist dopo JSON");
     const auto& t = restored.registrations[0].scenes[3].tracks[7];
     check(t.splitLeft == 48 && t.splitRight == 72 && t.pan == -20, "split/pan dopo JSON");
     check(t.transpose == 7, "traspose traccia dopo JSON");
     check(!t.receiveSustain && !t.receivePitchBend && !t.receiveModulation,
           "filtri controlli dopo JSON");
+    check(restored.registrations[0].scenes[31].name == "Scena finale" &&
+              restored.registrations[0].scenes[31].tracks[0].program == 42,
+          "scena 32 dopo JSON");
+    check(restored.activeScene == 32, "scena attiva 32 dopo JSON");
     check(restored.globalTranspose == -5, "traspose globale dopo JSON");
     check(restored.audio.sampleRate == 44100 && restored.audio.api == "WASAPI", "audio dopo JSON");
     check(restored.audio.maxPolyphony == 64, "polifonia dopo JSON");
@@ -192,6 +217,61 @@ void testPack(QTemporaryDir& dir) {
     check(replaced.registrations.size() == 1, "sostituzione brani");
 }
 
+void testSceneMigration() {
+    QJsonObject root = settingsToJson(defaultSettings());
+    QJsonArray regs = root.value(QStringLiteral("registrations")).toArray();
+    QJsonObject reg = regs.at(0).toObject();
+    QJsonArray scenes = reg.value(QStringLiteral("scenes")).toArray();
+    while (scenes.size() > 10) scenes.removeLast();
+    reg.insert(QStringLiteral("scenes"), scenes);
+    regs[0] = reg;
+    root.insert(QStringLiteral("registrations"), regs);
+    root.insert(QStringLiteral("activeScene"), 99);
+    root.insert(QStringLiteral("bindings"), QJsonArray());
+
+    AppSettings restored;
+    applySettingsJson(root, restored);
+    check(restored.activeScene == kScenes, "clamp scena attiva dopo migrazione");
+    check(restored.registrations[0].scenes[9].index == 10, "scene vecchie conservate");
+    check(restored.registrations[0].scenes[31].index == 32, "nuove scene aggiunte");
+    check(restored.registrations[0].scenes[31].tracks[0].program == 1,
+          "nuove scene inizializzate ai default");
+    const auto hasBinding = [&restored](const std::string& action, const std::string& type, int value) {
+        return std::any_of(restored.bindings.begin(), restored.bindings.end(),
+                           [&](const MidiBinding& b) {
+                               return b.action == action && b.triggerType == type && b.value == value;
+                           });
+    };
+    check(hasBinding("Scena 32", "KEY", sceneKeyCode(32)), "binding tasto scena 32 migrato");
+    check(hasBinding("Scena 32", "CC", sceneCc(32)), "binding CC scena 32 migrato");
+    check(hasBinding("Scena 1", "CC", sceneCc(1)), "binding CC scena 1 migrato");
+
+    // Uno dei profili di test aveva la mappa CC 40..71: va riscritta senza
+    // lasciare il pedale sustain (CC 64) agganciato alla scena 25.
+    QJsonObject interim = settingsToJson(restored);
+    QJsonArray interimBindings = interim.value(QStringLiteral("bindings")).toArray();
+    for (int i = 0; i < interimBindings.size(); ++i) {
+        QJsonObject b = interimBindings.at(i).toObject();
+        const auto action = actionFromName(b.value(QStringLiteral("action")).toString().toStdString());
+        if (b.value(QStringLiteral("triggerType")).toString() == QStringLiteral("CC") && action &&
+            *action >= Action::Scene1 && *action <= Action::Scene32) {
+            const int scene = static_cast<int>(*action) - static_cast<int>(Action::Scene1) + 1;
+            b.insert(QStringLiteral("value"), 39 + scene);
+            interimBindings[i] = b;
+        }
+    }
+    interim.insert(QStringLiteral("bindings"), interimBindings);
+    AppSettings fixed;
+    applySettingsJson(interim, fixed);
+    const auto hasFixedBinding = [&fixed](const std::string& action, int value) {
+        return std::any_of(fixed.bindings.begin(), fixed.bindings.end(), [&](const MidiBinding& b) {
+            return b.action == action && b.triggerType == "CC" && b.value == value;
+        });
+    };
+    check(hasFixedBinding("Scena 32", sceneCc(32)), "migrazione CC scena 32");
+    check(!hasFixedBinding("Scena 25", 64), "CC 64 non aggregato a una scena");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -203,6 +283,7 @@ int main(int argc, char** argv) {
     }
     testTypes();
     testJsonRoundTrip();
+    testSceneMigration();
     testZip(dir);
     testPack(dir);
     if (failures == 0) std::cout << "Tutti i test del core sono passati." << std::endl;

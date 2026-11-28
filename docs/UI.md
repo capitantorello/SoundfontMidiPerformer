@@ -8,7 +8,7 @@
 ## 1. Principi di interazione
 
 1. **Live-first**: nessuna azione live deve richiedere più di 2 click o l'uso del mouse (tutte le azioni hanno MIDI/tasto).
-2. **Sempre visibili**: nome brano, scena attiva, stato audio/MIDI, pulsante PANIC e 10 scene.
+2. **Sempre visibili**: nome brano, scena attiva, stato audio/MIDI, pulsante PANIC e 32 scene (su due righe da 16).
 3. **Progressive disclosure**: la vista "Tracce" mostra solo i parametri live (volume, pan, send) e un riepilogo dello split; banchi, espressione e limiti di split sono in "Avanzate" espandibile; il SoundFont è globale e si sceglie in Impostazioni.
 4. **Nessun dialogo modale durante il live**: salvataggio automatico; solo conferme per operazioni distruttive (cancellazione brano/playlist) fuori dal contesto live.
 5. **Feedback immediato**: ogni comando MIDI/tasto produce un cambiamento visibile entro 100 ms (LED, evidenziazione, pagina).
@@ -51,12 +51,12 @@
 +------------------------------------------------------------------------------------------+
 ```
 
-**Dimensioni:** top bar 44 px · sidebar 240 px (190 in compatta) · tab bar 32 px · bottom bar 72 px.  
+**Dimensioni:** top bar 44 px · sidebar 240 px (190 in compatta) · tab bar 32 px · bottom bar 72 px (due righe di 16 pulsanti scena da 44×28 px).  
 Area centrale a 1024×600: ~784×450 px, sufficiente per viewer di ~400 px di altezza.
 
 **Regole di layout:**
-- La barra inferiore con le 10 scene **non** è mai coperta da dialoghi o pannelli.
-- La sidebar Mostra playlist attiva in un combo in alto; elenco brani con numerazione, indicatore di scena attiva `*` e nome.
+- La barra inferiore con le 32 scene (due righe da 16) **non** è mai coperta da dialoghi o pannelli.
+- La sidebar mostra la playlist attiva in un combo in alto; elenco brani con numerazione, indicatore di scena attiva `*` e nome. Sotto l'elenco: `+` aggiunge il brano corrente, `-` rimuove quello selezionato, `▲`/`▼` lo spostano di una posizione. I pulsanti di spostamento si disabilitano ai limiti dell'elenco o senza selezione; la selezione segue il brano spostato.
 - Il titolo della finestra include brano e scena: `Intro Theme — Scena 3 — SoundfontMidiPerformer`.
 - Ridimensionando la finestra, le colonne delle tabelle si adattano; i pulsanti scena rimangono 10 e non si comprimono sotto 60 px.
 
@@ -129,8 +129,8 @@ Gruppi disposti in verticale, con salvataggio automatico tranne "Applica" audio:
 
 ## 6. Flussi principali
 
-**Cambio scena (F1–F10 / CC 81/80 / click):**
-1. evidenziazione immediata del pulsante scena;
+**Cambio scena (F1–F12 / Ctrl+F1–F12 / Shift+F1–F8 / CC 20–31 e 33–52 / CC 81/80 / click):**
+1. evidenziazione immediata del pulsante scena; il pulsante mostra il numero, il nome completo è nel tooltip e nella barra in basso a sinistra;
 2. *all notes off* → applicazione snapshot 16 tracce + effetti → ripristino pagina se "ricorda" attivo;
 3. aggiornamento titolo finestra e LED;
 4. log dell'evento.
@@ -201,7 +201,7 @@ Gruppi disposti in verticale, con salvataggio automatico tranne "Applica" audio:
 - Tooltip e `AccessibleName` per ogni controllo tecnico.
 - **Criteri di accettazione UI:**
   1. a 1024×600 non compare alcuna barra di scorrimento orizzontale nella finestra principale;
-  2. le 10 scene e il pulsante PANIC sono visibili in ogni vista;
+  2. le 32 scene e il pulsante PANIC sono visibili in ogni vista;
   3. ogni azione di F7 è eseguibile senza mouse;
   4. il toggle Stacca/Riaccetta conserva pagina, zoom e fullscreen;
   5. dopo un cambio scena via MIDI non resta alcuna nota attiva e l'evidenziazione è corretta;

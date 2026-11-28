@@ -11,7 +11,7 @@
 Realizzare un'applicazione Windows che:
 
 1. riceva MIDI da una tastiera come un expander GM a 16 canali e produca audio con latenza da live;
-2. organizzi il repertorio in **Registrazioni** (brani), ognuna con **10 scene** richiamabili, e in **playlist**;
+2. organizzi il repertorio in **Registrazioni** (brani), ognuna con **32 scene** richiamabili, e in **playlist**;
 3. mostri lo spartito associato al brano e ne consenta il cambio pagina via MIDI/tasto fisico;
 4. permetta la configurazione per traccia di split, pan, reverbero e chorus, oltre alla scelta della scheda audio di output.
 
@@ -82,9 +82,9 @@ Ogni requisito è scritto in forma verificabile. "Deve" = obbligatorio per la pr
 
 **Accettazione:** una nota su canale 1 attiva solo le tracce il cui range contiene la nota e il cui canale è 1/OMNI; un CC mappato a "cambia pagina" non genera suono. Con traspose globale +2 e traccia 1 = −1, suonando Do4 (60) il synth riceve 61; un binding NOTE su 60 si attiva comunque; se il traspose cambia a +12 prima del rilascio, il Note Off spegne comunque la nota 61.
 
-### F5 — Registrazioni, 10 scene e camb-performance
+### F5 — Registrazioni, 32 scene e camb-performance
 
-- **F5.1** Una **Registrazione** è un'unità di memoria nominata che contiene esattamente **10 scene** numerate 1–10.
+- **F5.1** Una **Registrazione** è un'unità di memoria nominata che contiene esattamente **32 scene** numerate 1–32. Le configurazioni pregresse con 10 scene vengono ampliate a 32 al caricamento, con le scene 11–32 inizializzate ai valori predefiniti; i dati delle prime 10 restano invariati.
 - **F5.2** Ogni scena deve memorizzare uno snapshot completo di: 16 configurazioni traccia (incluso il traspose per traccia), effetti globali, programmi/banchi, volumi/pan/send/split, e numero di pagina corrente dello spartito.
 - **F5.3** Il cambio scena deve applicare lo snapshot in modo atomico: *all notes off* → applicazione stato → ripresa. Nessuna nota deve rimanere accesa dopo il cambio.
 - **F5.4** La scena attiva deve essere visibile in UI e selezionabile sia da UI sia tramite i binding MIDI/tasto (§ F7).
@@ -92,7 +92,7 @@ Ogni requisito è scritto in forma verificabile. "Deve" = obbligatorio per la pr
 - **F5.6** Il cambio Registrazione deve caricare la scena 1 e la pagina 1, salvo diversa configurazione della Registrazione ("ricorda ultima scena/pagina", default disattivato).
 - **F5.7** Tutte le modifiche devono essere persistite automaticamente (o con salvataggio esplicito, ma con indicazione di "modifiche non salvate").
 
-**Accettazione:** creare 2 Registrazioni, impostare scene diverse, passare dall'una all'altra via MIDI: i timbri cambiano, nessuna nota resta bloccata, lo stato viene ritrovato al riavvio.
+**Accettazione:** creare 2 Registrazioni, impostare scene diverse (inclusa la 32), passare dall'una all'altra via MIDI: i timbri cambiano, nessuna nota resta bloccata, lo stato viene ritrovato al riavvio. Un `library.json` con sole 10 scene viene letto senza errori e le scene mancanti risultano disponibili con i valori predefiniti.
 
 ### F6 — Spartiti associati e cambio pagina
 
@@ -107,7 +107,7 @@ Ogni requisito è scritto in forma verificabile. "Deve" = obbligatorio per la pr
 
 ### F7 — Binding MIDI e tasti fisici
 
-- **F7.1** Deve esistere una tabella di **azioni** includente almeno: `Scena 1..10`, `Scena successiva`, `Scena precedente`, `Registrazione successiva`, `Registrazione precedente`, `Registrazione N`, `Playlist successiva`, `Playlist precedente`, `Pagina successiva`, `Pagina precedente`, `Pagina N`, `Panic (all notes off)`, `Mostra/Nascondi spartito`.
+- **F7.1** Deve esistere una tabella di **azioni** includente almeno: `Scena 1..32`, `Scena successiva`, `Scena precedente`, `Registrazione successiva`, `Registrazione precedente`, `Registrazione N`, `Playlist successiva`, `Playlist precedente`, `Pagina successiva`, `Pagina precedente`, `Pagina N`, `Panic (all notes off)`, `Mostra/Nascondi spartito`.
 - **F7.2** Ogni azione deve poter essere associata a uno o più trigger tra: Nota MIDI (con filtro canale "qualsiasi" o 1–16), Control Change (con soglia/configurazione valore), Program Change, e tasto fisico Windows.
 - **F7.3** Deve essere disponibile una modalità "impara": l'utente seleziona un'azione, preme un tasto o invia un messaggio MIDI e il binding viene registrato automaticamente.
 - **F7.4** In caso di binding multipli sulla stessa azione valgono tutti; in caso di conflitto tra azioni diverse, ha priorità il binding con l'ID più basso (ordinamento esplicito in UI) e deve essere mostrato un avviso di conflitto.
@@ -118,23 +118,24 @@ Ogni requisito è scritto in forma verificabile. "Deve" = obbligatorio per la pr
 
 | Azione | MIDI | Tasto fisico |
 |---|---|---|
-| Scena 1..10 | CC 81 = scena successiva, CC 80 = scena precedente | F1..F10 |
+| Scena 1..32 (selezione diretta) | CC 20..31 e CC 33..52 | F1..F12 / Ctrl+F1..F12 / Shift+F1..F8 |
+| Scena successiva / precedente | CC 81 / CC 80 | — |
 | Registrazione succ./prec. | CC 82 / CC 83 | Ctrl+PgDn / Ctrl+PgUp |
 | Pagina succ./prec. | CC 84 / CC 85 | PgDn / PgUp |
 | Playlist succ./prec. | CC 86 / CC 87 | Ctrl+Shift+PgDn / Ctrl+Shift+PgUp |
 | Panic | CC 120 su qualsiasi canale | Esc |
 
-**Accettazione:** con l'app in background, premendo PgDn la pagina avanza; inviando CC 84 da MIDI la pagina avanza; inviando una nota mappata a "scena 3" non si sente alcuna nota (pass-through disattivato).
+**Accettazione:** con l'app in background, premendo PgDn la pagina avanza; inviando CC 84 da MIDI la pagina avanza; premendo Shift+F8 si attiva la scena 32; inviando CC 52 si attiva la scena 32; inviando una nota mappata a "scena 3" non si sente alcuna nota (pass-through disattivato). Le configurazioni con 10 scene ricevono al caricamento i binding mancanti per le scene 11–32 senza perdere le eventuali rimappature dell'utente.
 
 ### F8 — Playlist configurabili
 
-- **F8.1** Deve essere possibile creare playlist nominate contenenti un elenco ordinato di Registrazioni, con aggiunta, rimozione e riordino.
+- **F8.1** Deve essere possibile creare playlist nominate contenenti un elenco ordinato di Registrazioni, con aggiunta, rimozione e riordino tramite i pulsanti `▲`/`▼` della sidebar. Lo spostamento deve essere di una posizione alla volta, la selezione deve seguire il brano spostato e la posizione corrente della playlist deve continuare a riferirsi allo stesso brano.
 - **F8.2** Selezionare un elemento deve caricare la Registrazione corrispondente (con le regole di F5.6).
 - **F8.3** Deve essere possibile passare all'elemento successivo/precedente tramite UI e tramite i binding di F7; il comportamento a fine lista (stop o wrap) deve essere configurabile, default **stop**.
 - **F8.4** La posizione corrente di ogni playlist deve essere persistita.
 - **F8.5** Una Registrazione cancellata deve essere rimossa dalle playlist che la contenevano, con avviso all'utente.
 
-**Accettazione:** creare playlist con 3 brani, navigare avanti/indietro via MIDI, chiudere e riaprire: la posizione viene mantenuta.
+**Accettazione:** creare playlist con 3 brani, navigare avanti/indietro via MIDI, chiudere e riaprire: la posizione viene mantenuta. Spostare il secondo brano in prima posizione con `▲`: l'ordine e la selezione si aggiornano, il brano attivo resta lo stesso, `Playlist successiva` passa al brano che era terzo e l'ordine viene ritrovato dopo il riavvio.
 
 ### F9 — Configurazione delle 16 tracce
 
@@ -180,7 +181,7 @@ Ogni requisito è scritto in forma verificabile. "Deve" = obbligatorio per la pr
 - **F11.12** Dimensioni: oltre 200 MB l'app deve mostrare un avviso di conferma; oltre 2 GB l'operazione deve essere rifiutata con messaggio.
 - **F11.13** L'esportazione e l'importazione devono mostrare avanzamento non bloccante e non devono mai intervenire sul thread audio.
 
-**Accettazione:** esportare una libreria con 3 Registrazioni, 2 Playlist e 3 PDF embeddate; azzerare il profilo; importare il file: le 10 scene per Registrazione, i parametri traccia, le pagine correnti, l'ordine delle Playlist e `currentIndex` risultano identici e gli spartiti si aprono. Ripetendo l'import sullo stesso profilo con `Crea copia`, si ottengono 6 Registrazioni senza UUID duplicati e le Playlist importate puntano alle copie. Un `.scenepack` con checksum alterato viene rifiutato senza modificare la libreria.
+**Accettazione:** esportare una libreria con 3 Registrazioni, 2 Playlist e 3 PDF embeddate; azzerare il profilo; importare il file: le 32 scene per Registrazione, i parametri traccia, le pagine correnti, l'ordine delle Playlist e `currentIndex` risultano identici e gli spartiti si aprono. Ripetendo l'import sullo stesso profilo con `Crea copia`, si ottengono 6 Registrazioni senza UUID duplicati e le Playlist importate puntano alle copie. Un `.scenepack` con checksum alterato viene rifiutato senza modificare la libreria.
 
 ---
 
@@ -321,7 +322,7 @@ LibraryPackage {
 1. Avviare con WASAPI a 48 kHz/128 frame: il test di loopback riporta p95 ≤ 10 ms.
 2. Caricare un SF2 GM, suonare una nota su canale 1: si sente il pianoforte; su canale 10: si sente la batteria.
 3. Configurare split a metà tastiera su due tracce OMNI: i due lati producono timbri diversi.
-4. Richiamare le 10 scene via F1–F10 e via CC 80/81: ogni scena ripristina programmi/pan/send/split; nessuna nota rimane accesa.
+4. Richiamare le 32 scene via F1–F12 / Ctrl+F1–F12 / Shift+F1–F8 e via CC 20–31 / 33–52, oltre al cambio avanti/indietro con CC 81/80: ogni scena ripristina programmi/pan/send/split; nessuna nota rimane accesa.
 5. Associare un PDF a una Registrazione, sfogliarlo con PgDn/CC 84 e verificare la persistenza della pagina.
 6. Creare una playlist di 3 brani, navigare con Ctrl+PgDn e verificare la persistenza alla riapertura.
 7. Cambiare scheda audio e dispositivo MIDI a caldo: nessun crash, errore mostrato se dispositivo assente.
@@ -335,5 +336,5 @@ LibraryPackage {
 
 - Nessuna domanda bloccante rimasta: sono state confermate le scelte su motore (GM standard), piattaforma (Windows 7+ nativo), spartito (integrato + staccabile) e risoluzione minima (1024×600).
 - L'interfaccia è specificata separatamente in `docs/UI.md` e ha priorità di discussione prima dell'implementazione.
-- Se in seguito l'utente intendesse per "Performance" un preset Yamaha distinto dalla Registrazione, aggiungere una nuova entità e relativo binding senza modificare il modello delle 10 scene (vedi A3).
+- Se in seguito l'utente intendesse per "Performance" un preset Yamaha distinto dalla Registrazione, aggiungere una nuova entità e relativo binding senza modificare il modello delle 32 scene (vedi A3).
 - Nome del prodotto: **SoundfontMidiPerformer**. L'eseguibile distribuito è un bundle a file unico (`SoundfontMidiPerformer.exe`) che incorpora applicazione, DLL e SoundFont GM predefinito.

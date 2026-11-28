@@ -6,6 +6,7 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
+#include <QGridLayout>
 #include <QInputDialog>
 #include <QMenu>
 #include <QMenuBar>
@@ -40,6 +41,12 @@ int keyCode(QKeyEvent* event) {
     if (event->modifiers() & Qt::AltModifier) code |= 0x200;
     if (event->modifiers() & Qt::ShiftModifier) code |= 0x400;
     return code;
+}
+
+QString sceneShortcutLabel(int scene) {
+    if (scene <= 12) return QStringLiteral("F%1").arg(scene);
+    if (scene <= 24) return QStringLiteral("Ctrl+F%1").arg(scene - 12);
+    return QStringLiteral("Shift+F%1").arg(scene - 24);
 }
 
 }  // namespace
@@ -127,8 +134,8 @@ void MainWindow::buildUi() {
             this, &MainWindow::onRemoveScore);
 
     auto* helpMenu = menuBar()->addMenu(QStringLiteral("&Aiuto"));
-    helpMenu->addAction(QStringLiteral("F1-F10: scene | PgUp/PgDn: pagina | Ctrl+PgUp/PgDn: brano"))->setEnabled(false);
-    helpMenu->addAction(QStringLiteral("CC 80/81: scena | CC 82/83: brano | CC 84/85: pagina | CC 120: Panic"))->setEnabled(false);
+    helpMenu->addAction(QStringLiteral("Scene: F1-F12 / Ctrl+F1-F12 / Shift+F1-F8 | PgUp/PgDn: pagina | Ctrl+PgUp/PgDn: brano"))->setEnabled(false);
+    helpMenu->addAction(QStringLiteral("CC 20-31/33-52: scena diretta | CC 81/80: scena | CC 82/83: brano | CC 84/85: pagina | CC 120: Panic"))->setEnabled(false);
 
     auto* top = new QToolBar(QStringLiteral("Barra superiore"), this);
     top->setMovable(false);
@@ -161,14 +168,22 @@ void MainWindow::buildUi() {
     playlistItems_ = new QListWidget(sidebar);
     sideLayout->addWidget(playlistItems_, 1);
     auto* sideButtons = new QHBoxLayout();
-    sideButtons->addWidget(new QPushButton(QStringLiteral("+"), sidebar));
-    sideButtons->addWidget(new QPushButton(QStringLiteral("-"), sidebar));
-    auto* addBrano = qobject_cast<QPushButton*>(sideButtons->itemAt(0)->widget());
-    auto* removeBrano = qobject_cast<QPushButton*>(sideButtons->itemAt(1)->widget());
+    auto* addBrano = new QPushButton(QStringLiteral("+"), sidebar);
+    auto* removeBrano = new QPushButton(QStringLiteral("-"), sidebar);
+    playlistMoveUp_ = new QPushButton(QStringLiteral("▲"), sidebar);
+    playlistMoveDown_ = new QPushButton(QStringLiteral("▼"), sidebar);
     addBrano->setToolTip(QStringLiteral("Aggiungi brano corrente alla playlist"));
     removeBrano->setToolTip(QStringLiteral("Rimuovi brano selezionato dalla playlist"));
+    playlistMoveUp_->setToolTip(QStringLiteral("Sposta il brano selezionato prima"));
+    playlistMoveDown_->setToolTip(QStringLiteral("Sposta il brano selezionato dopo"));
+    sideButtons->addWidget(addBrano);
+    sideButtons->addWidget(removeBrano);
+    sideButtons->addWidget(playlistMoveUp_);
+    sideButtons->addWidget(playlistMoveDown_);
     connect(addBrano, &QPushButton::clicked, this, &MainWindow::onAddToPlaylist);
     connect(removeBrano, &QPushButton::clicked, this, &MainWindow::onRemoveFromPlaylist);
+    connect(playlistMoveUp_, &QPushButton::clicked, this, &MainWindow::onMovePlaylistItemUp);
+    connect(playlistMoveDown_, &QPushButton::clicked, this, &MainWindow::onMovePlaylistItemDown);
     sideLayout->addLayout(sideButtons);
     auto* newList = new QPushButton(QStringLiteral("Nuova playlist"), sidebar);
     auto* delList = new QPushButton(QStringLiteral("Elimina playlist"), sidebar);
@@ -198,22 +213,30 @@ void MainWindow::buildUi() {
 
     auto* bottom = new QWidget(this);
     // La barra delle scene deve mantenere sempre la stessa altezza: lo spazio
-    // in più della finestra va al splitter, non ai pulsanti.
-    bottom->setFixedHeight(42);
+    // in più della finestra va al splitter, non ai pulsanti. Le 32 scene stanno
+    // su due righe da 16 per restare leggibili anche a 1024 px di larghezza.
+    bottom->setFixedHeight(72);
     bottom->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     auto* bottomLayout = new QHBoxLayout(bottom);
     bottomLayout->setContentsMargins(4, 2, 4, 2);
     sceneLabel_ = new QLabel(QStringLiteral("Scena 1"), bottom);
+    sceneLabel_->setFixedWidth(150);
     bottomLayout->addWidget(sceneLabel_);
+    auto* sceneGrid = new QGridLayout();
+    sceneGrid->setHorizontalSpacing(2);
+    sceneGrid->setVerticalSpacing(2);
     for (int i = 0; i < kScenes; ++i) {
-        auto* button = new QPushButton(QString::number(i + 1), bottom);
+        const int scene = i + 1;
+        auto* button = new QPushButton(QString::number(scene), bottom);
         button->setCheckable(true);
-        button->setFixedSize(46, 34);
-        button->setToolTip(QStringLiteral("Scena %1 (F%2 / CC %3)").arg(i + 1).arg(i + 1).arg(80 + (i % 2)));
+        button->setFixedSize(44, 28);
+        button->setToolTip(QStringLiteral("Scena %1\nTasto: %2 · CC %3")
+                               .arg(scene).arg(sceneShortcutLabel(scene)).arg(sceneCc(scene)));
         connect(button, &QPushButton::clicked, this, &MainWindow::onSceneButton);
         sceneButtons_.append(button);
-        bottomLayout->addWidget(button);
+        sceneGrid->addWidget(button, i / 16, i % 16);
     }
+    bottomLayout->addLayout(sceneGrid);
     bottomLayout->addStretch(1);
     statusLabel_ = new QLabel(bottom);
     statusLabel_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored);
@@ -232,6 +255,8 @@ void MainWindow::buildUi() {
             this, &MainWindow::onPlaylistCombo);
     connect(playlistItems_, &QListWidget::itemDoubleClicked,
             this, &MainWindow::onPlaylistItemDoubleClicked);
+    connect(playlistItems_, &QListWidget::itemSelectionChanged,
+            this, &MainWindow::onPlaylistSelectionChanged);
     connect(tracksPane_, &TracksPane::tracksChanged, this, &MainWindow::onTracksChanged);
     connect(tracksPane_, &TracksPane::globalFxChanged, this, &MainWindow::onGlobalFxChanged);
     connect(controlsPane_, &ControlsPane::bindingsChanged, this, &MainWindow::onBindingsChanged);
@@ -314,23 +339,45 @@ void MainWindow::refreshPlaylists() {
         playlistItems_->addItem(item);
     }
     const int activeId = settings_.activeRegistrationIndex;
-    if (activeId >= 0 && activeId < static_cast<int>(settings_.registrations.size()))
-        playlistItems_->setCurrentRow(static_cast<int>(std::find(
-            p.items.begin(), p.items.end(), settings_.registrations[static_cast<std::size_t>(activeId)].id) -
-            p.items.begin()));
+    if (activeId >= 0 && activeId < static_cast<int>(settings_.registrations.size())) {
+        const auto& activeIdStr = settings_.registrations[static_cast<std::size_t>(activeId)].id;
+        const auto it = std::find(p.items.begin(), p.items.end(), activeIdStr);
+        if (it != p.items.end())
+            playlistItems_->setCurrentRow(static_cast<int>(it - p.items.begin()));
+    }
+    updatePlaylistButtons();
+}
+
+void MainWindow::updatePlaylistButtons() {
+    const int row = playlistItems_->currentRow();
+    const int count = playlistItems_->count();
+    playlistMoveUp_->setEnabled(row > 0);
+    playlistMoveDown_->setEnabled(row >= 0 && row < count - 1);
 }
 
 void MainWindow::refreshSceneButtons() {
     const Registration* r = currentRegistration();
     const int active = clampInt(settings_.activeScene, 1, kScenes);
     for (int i = 0; i < kScenes; ++i) {
-        const QSignalBlocker block(sceneButtons_[i]);
-        sceneButtons_[i]->setChecked(i + 1 == active);
+        const int scene = i + 1;
         const QString name = r ? QString::fromStdString(r->scenes[i].name) : QString();
-        sceneButtons_[i]->setText(name.isEmpty() ? QString::number(i + 1)
-                                                 : QStringLiteral("%1 %2").arg(i + 1).arg(name.left(8)));
+        QPushButton* button = sceneButtons_[i];
+        const QSignalBlocker block(button);
+        button->setChecked(scene == active);
+        const QString text = name.isEmpty() ? QString::number(scene)
+                                            : QStringLiteral("%1 %2").arg(scene).arg(name);
+        button->setText(button->fontMetrics().elidedText(text, Qt::ElideRight, 40));
+        button->setToolTip(QStringLiteral("Scena %1%2\nTasto: %3 · CC %4")
+                               .arg(scene)
+                               .arg(name.isEmpty() ? QString() : QStringLiteral(" — ") + name)
+                               .arg(sceneShortcutLabel(scene))
+                               .arg(sceneCc(scene)));
     }
-    sceneLabel_->setText(QStringLiteral("Scena %1").arg(active));
+    const QString activeName = r ? QString::fromStdString(r->scenes[active - 1].name) : QString();
+    const QString label = activeName.isEmpty() ? QStringLiteral("Scena %1").arg(active)
+                                               : QStringLiteral("Scena %1 — %2").arg(active).arg(activeName);
+    sceneLabel_->setText(sceneLabel_->fontMetrics().elidedText(label, Qt::ElideRight, 146));
+    sceneLabel_->setToolTip(label);
 }
 
 void MainWindow::refreshScore() {
@@ -407,12 +454,12 @@ void MainWindow::setActiveScene(int scene, bool fromMidi) {
 
 void MainWindow::dispatchAction(int action) {
     const Action a = static_cast<Action>(action);
+    const int value = static_cast<int>(a);
+    if (value >= static_cast<int>(Action::Scene1) && value <= static_cast<int>(Action::Scene32)) {
+        setActiveScene(value - static_cast<int>(Action::Scene1) + 1, true);
+        return;
+    }
     switch (a) {
-        case Action::Scene1: case Action::Scene2: case Action::Scene3: case Action::Scene4:
-        case Action::Scene5: case Action::Scene6: case Action::Scene7: case Action::Scene8:
-        case Action::Scene9: case Action::Scene10:
-            setActiveScene(static_cast<int>(a) - static_cast<int>(Action::Scene1) + 1, true);
-            break;
         case Action::SceneNext: setActiveScene(settings_.activeScene + 1, true); break;
         case Action::ScenePrev: setActiveScene(settings_.activeScene - 1, true); break;
         case Action::RegistrationNext: moveRegistration(1); break;
@@ -514,17 +561,8 @@ void MainWindow::onSceneButton() {
 }
 
 void MainWindow::onPlaylistCombo(int index) {
-    if (updatingUi_ || index < 0) return;
-    QSignalBlocker block(playlistItems_);
-    playlistItems_->clear();
-    if (index >= static_cast<int>(settings_.playlists.size())) return;
-    const auto& p = settings_.playlists[static_cast<std::size_t>(index)];
-    for (std::size_t i = 0; i < p.items.size(); ++i) {
-        const auto it = std::find_if(settings_.registrations.begin(), settings_.registrations.end(),
-                                     [&](const Registration& r) { return r.id == p.items[i]; });
-        playlistItems_->addItem(QString::number(i + 1) + QStringLiteral(". ") +
-                                QString::fromStdString(it != settings_.registrations.end() ? it->name : "<mancante>"));
-    }
+    if (updatingUi_ || index < 0 || index >= static_cast<int>(settings_.playlists.size())) return;
+    refreshPlaylists();
 }
 
 void MainWindow::onPlaylistItemDoubleClicked(QListWidgetItem* item) {
@@ -534,11 +572,16 @@ void MainWindow::onPlaylistItemDoubleClicked(QListWidgetItem* item) {
                                  [&](const Registration& r) { return r.id == id; });
     if (it == settings_.registrations.end()) return;
     settings_.activeRegistrationIndex = static_cast<int>(it - settings_.registrations.begin());
+    const int listIdx = playlistCombo_->currentIndex();
+    const int row = playlistItems_->row(item);
+    if (listIdx >= 0 && listIdx < static_cast<int>(settings_.playlists.size()) && row >= 0)
+        settings_.playlists[static_cast<std::size_t>(listIdx)].currentIndex = row;
     updatingUi_ = true;
     refreshRegistrationCombo();
     refreshSceneButtons();
     refreshTracks();
     refreshScore();
+    refreshPlaylists();
     updatingUi_ = false;
     applySceneToEngine();
     scheduleSave();
@@ -629,9 +672,50 @@ void MainWindow::movePlaylist(int delta) {
     refreshSceneButtons();
     refreshTracks();
     refreshScore();
+    refreshPlaylists();
     updatingUi_ = false;
     applySceneToEngine();
     scheduleSave();
+}
+
+void MainWindow::movePlaylistItem(int delta) {
+    const int listIdx = playlistCombo_->currentIndex();
+    if (listIdx < 0 || listIdx >= static_cast<int>(settings_.playlists.size())) return;
+    const int row = playlistItems_->currentRow();
+    if (row < 0) return;
+    auto& p = settings_.playlists[static_cast<std::size_t>(listIdx)];
+    const int next = row + delta;
+    if (next < 0 || next >= static_cast<int>(p.items.size())) return;
+
+    std::swap(p.items[static_cast<std::size_t>(row)], p.items[static_cast<std::size_t>(next)]);
+    const int activeId = settings_.activeRegistrationIndex;
+    bool foundActive = false;
+    if (activeId >= 0 && activeId < static_cast<int>(settings_.registrations.size())) {
+        const auto& id = settings_.registrations[static_cast<std::size_t>(activeId)].id;
+        const auto it = std::find(p.items.begin(), p.items.end(), id);
+        if (it != p.items.end()) {
+            p.currentIndex = static_cast<int>(it - p.items.begin());
+            foundActive = true;
+        }
+    }
+    if (!foundActive) p.currentIndex = next;
+    p.currentIndex = clampInt(p.currentIndex, 0, static_cast<int>(p.items.size()) - 1);
+    refreshPlaylists();
+    playlistItems_->setCurrentRow(next);
+    updatePlaylistButtons();
+    scheduleSave();
+}
+
+void MainWindow::onMovePlaylistItemUp() {
+    movePlaylistItem(-1);
+}
+
+void MainWindow::onMovePlaylistItemDown() {
+    movePlaylistItem(1);
+}
+
+void MainWindow::onPlaylistSelectionChanged() {
+    updatePlaylistButtons();
 }
 
 void MainWindow::embedScore(bool detached) {

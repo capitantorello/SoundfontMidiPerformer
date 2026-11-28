@@ -1,6 +1,6 @@
 # SoundfontMidiPerformer
 
-A 16-track multitimbral GM expander for Windows 7 SP1 and later, designed for live use: 10 scenes per registration, integrated/detachable sheet music, playlists, MIDI and keyboard control, and transactional import/export to a single `.scenepack` file.
+A 16-track multitimbral GM expander for Windows 7 SP1 and later, designed for live use: 32 scenes per registration, integrated/detachable sheet music, playlists, MIDI and keyboard control, and transactional import/export to a single `.scenepack` file.
 
 English translation of [README.md](README.md).
 
@@ -26,9 +26,9 @@ For the live keyboard player scenario with a master keyboard, an inexpensive PC 
 - 16 tracks with receive channel (OMNI or 1–16), GM program (name shown in the PRG column), bank, volume, pan, reverb/chorus sends and inclusive left/right split points (columns **DA**/**A** in the grid).
 - Global (**Settings → Global transpose**) and per-track (**TRS** column) transpose in semitones: they are added together, each with a −24..+24 range. Split and NOTE bindings keep using the raw incoming note; `Note Off` always releases the note that was actually played.
 - Per-track reception of **sustain (CC 64)**, **modulation (CC 1)** and **pitch bend** can be enabled independently using the **SUS**, **MOD** and **PB** columns in the **Tracks** grid and is enabled by default. Disabling one returns the GM channel to rest (sustain/modulation to 0, bend centred).
-- 10 scenes per registration, with global effects per scene.
+- 32 scenes per registration, with global effects per scene. Older 10-scene configurations are upgraded automatically: scenes 11–32 start from their defaults.
 - PDF, TXT or image sheet music attached to a song, with MIDI/keyboard page turning, zoom and a detachable/full-screen window.
-- Configurable playlists with navigation, looping and double-click song selection.
+- Configurable playlists with navigation, looping, double-click song selection and song reordering with the **▲**/**▼** buttons in the sidebar.
 - Configurable bindings for CC, notes, program changes and physical keys, with MIDI learn and conflict detection.
 - Automatic saving to `%APPDATA%\SoundfontMidiPerformer\library.json`.
 - Transactional export/import of songs, playlists, sheet music and (optionally) SoundFonts to `.scenepack`, with SHA-256 checksums and a mandatory preview.
@@ -82,13 +82,14 @@ Core tests:
 
 | Action | MIDI | Keyboard |
 | --- | --- | --- |
-| Scenes 1–10 | CC 81 / CC 80 (next / previous) | F1–F10 |
+| Scenes 1–32, direct selection | CC 20–31 / 33–52 | F1–F12, Ctrl+F1–F12, Shift+F1–F8 |
+| Scene next / previous | CC 81 / CC 80 | — |
 | Registration next / previous | CC 82 / CC 83 | Ctrl+PgDn / Ctrl+PgUp |
 | Page next / previous | CC 84 / CC 85 | PgDn / PgUp |
 | Playlist next / previous | CC 86 / CC 87 | Ctrl+Alt+PgDn / Ctrl+Alt+PgUp |
 | Panic (all notes off) | CC 120 | Esc |
 
-The mappings can be edited in the **Controls** tab.
+The mappings can be edited in the **Controls** tab. The direct-selection CCs deliberately avoid reserved GM controllers, in particular CC 32 (bank LSB) and CC 64 (sustain pedal), which remain available to the synth.
 
 ## Notes
 
