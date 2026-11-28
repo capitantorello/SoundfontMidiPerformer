@@ -9,6 +9,7 @@ namespace sint {
 
 constexpr int kTracks = 16;
 constexpr int kScenes = 10;
+constexpr int kMaxTranspose = 24;  // semitoni, applicati sommando globale + traccia
 
 struct TrackSettings {
     bool enabled = true;
@@ -23,6 +24,7 @@ struct TrackSettings {
     int chorusSend = 0;
     int splitLeft = 0;
     int splitRight = 127;
+    int transpose = 0;  // semitoni, -24..24; si somma al traspose globale
 };
 
 struct GlobalFx {
@@ -112,6 +114,7 @@ struct AppSettings {
     std::vector<Playlist> playlists;
     std::vector<MidiBinding> bindings;
     UiSettings ui;
+    int globalTranspose = 0;  // semitoni, -24..24; si somma al traspose di ogni traccia
     int activeRegistrationIndex = -1;
     int activeScene = 1;
 };

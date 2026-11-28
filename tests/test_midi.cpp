@@ -73,12 +73,23 @@ void testNoteTracker() {
     check(!tracker.has(2, 1, 60), "clearAll");
 }
 
+void testTransposedNoteOff() {
+    NoteTracker tracker;
+    tracker.noteOn(0, 2, 60, 48);   // nota 60 suonata, nota 48 inviata al synth
+    int played = -1;
+    check(tracker.has(0, 2, 60), "nota trasposta attiva con la nota grezza");
+    check(tracker.noteOff(0, 2, 60, &played) && played == 48,
+          "Note Off rilascia la nota effettivamente suonata");
+    check(!tracker.noteOff(0, 2, 60), "secondo Note Off non rilascia nulla");
+}
+
 }  // namespace
 
 int main() {
     testNoteClassification();
     testRunningStatus();
     testNoteTracker();
+    testTransposedNoteOff();
     if (failures == 0) std::cout << "Tutti i test MIDI sono passati.\n";
     return failures == 0 ? 0 : 1;
 }

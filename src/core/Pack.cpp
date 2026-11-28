@@ -188,7 +188,10 @@ bool exportPack(const std::string& path, const AppSettings& settings,
         return std::vector<std::uint8_t>(data.constBegin(), data.constEnd());
     };
     QJsonObject lib = settingsToJson(subset);
-    for (const char* key : {"audio", "midiInput", "bindings", "ui", "activeRegistrationIndex", "activeScene"})
+    // Il traspose globale è una preferenza dell'app, non uno snapshot di scena:
+    // resta fuori dal pack. Il traspose per traccia è salvato dentro ogni scena.
+    for (const char* key : {"audio", "midiInput", "bindings", "ui", "globalTranspose",
+                            "activeRegistrationIndex", "activeScene"})
         lib.remove(QString::fromLatin1(key));
     lib["formatVersion"] = kFormatVersion;
     entries.push_back({"library.json", toBytes(QJsonDocument(lib).toJson(QJsonDocument::Indented))});

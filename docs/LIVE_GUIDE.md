@@ -24,6 +24,7 @@ Non servono driver ASIO, non serve installare Qt, FluidSynth o altre librerie e 
 | PC poco potente | SoundFont da 5,7 MB (TimGM6mb) o 20 MB (FluidR3 SF3) per partire; viene caricato solo quello attivo. |
 | Cambi di timbro rapidi | 10 scene per registrazione richiamabili con F1–F10 o CC MIDI. |
 | Split e layer | Ogni traccia ha split sinistro/destro inclusivi e canale MIDI dedicato o OMNI. |
+| Trasposizione | Globale in **Impostazioni** e per traccia (colonna `TRS`), in semitoni −24..+24, sommati tra loro. |
 | Controllo dal vivo | Binding per CC, note, program change e tasti fisici, con MIDI learn. |
 | Spartiti e scaletta | PDF, TXT o immagini associati al brano e playlist navigabili MIDI/tasto. |
 | Trasportabilità | Un eseguibile unico e file `.scenepack` ZIP con SHA‑256: copi e suoni su un altro PC. |
@@ -57,7 +58,9 @@ Immagina una registrazione chiamata *Set principale*, con 16 tracce già assegna
 
 Poiché gli estremi dello split sono **inclusivi**, la nota 59 va ancora al basso e la 60 alla mano destra. Impostando due tracce entrambe a `0–127` ottieni un layer: suonando una nota senti entrambi i timbri.
 
-Le **10 scene** della registrazione possono rappresentare i brani del set: ogni scena memorizza programmi, volumi, pan, send di riverbero/chorus e split. Passi da un brano all'altro con F1–F10 o con i CC dedicati, senza perdere tempo a richiamare patch.
+Per suonare in un'altra tonalità senza spostare le mani sullo spartito, imposta il **traspose globale** in Impostazioni → Trasposizione globale (per esempio `+2`) e, se una traccia deve restare all'altezza originale, metti il suo `TRS` a `-2`. I due valori si sommano: con `+2` globale e `-2` sulla traccia 1 la nota suonata 60 torna a 60. Lo split continua a filtrare la nota **suonata**, quindi la zona bassa/destra della tastiera non cambia; i binding NOTE e il MIDI learn ricevono anch'essi la nota grezza. Le note già tenute non vengono risintetizzate: cambia traspose tra una frase e l'altra, o premi Esc per un panic.
+
+Le **10 scene** della registrazione possono rappresentare i brani del set: ogni scena memorizza programmi, volumi, pan, send di riverbero/chorus, split e traspose di ciascuna traccia. Passi da un brano all'altro con F1–F10 o con i CC dedicati, senza perdere tempo a richiamare patch.
 
 ## Controlli durante il concerto
 

@@ -47,24 +47,34 @@ inline MidiEvent decodeMidi(const std::vector<unsigned char>& bytes, std::uint8_
     return e;
 }
 
-// Tiene traccia di quali tracce hanno realmente avviato una nota, e su quale
-// canale MIDI, così il Note Off raggiunge solo quelle tracce anche se nel
-// frattempo split, canale di ricezione o stato "enabled" sono cambiati.
+// Tiene traccia di quali tracce hanno realmente avviato una nota, su quale
+// canale MIDI e con quale nota effettivamente inviata al synth, così il Note Off
+// raggiunge solo quelle tracce e rilascia esattamente la nota suonata, anche se
+// nel frattempo split, canale, stato "enabled" o traspose sono cambiati.
 class NoteTracker {
 public:
     NoteTracker() {
-        for (auto& notes : noteToChannel_) notes.fill(-1);
+        for (int track = 0; track < kTracks; ++track) {
+            noteToChannel_[track].fill(-1);
+            playedNote_[track].fill(-1);
+        }
     }
 
-    void noteOn(int track, int channel, int note) {
+    // `note` è la nota MIDI in ingresso (usata come chiave), `played` è quella
+    // inviata al synth dopo il traspose.
+    void noteOn(int track, int channel, int note, int played = -1) {
         if (!valid(track, note)) return;
         noteToChannel_[track][note] = channel;
+        playedNote_[track][note] = validNote(played) ? played : note;
     }
 
-    bool noteOff(int track, int channel, int note) {
+    // Restituisce true e, se richiesto, la nota da rilasciare sul synth.
+    bool noteOff(int track, int channel, int note, int* played = nullptr) {
         if (!valid(track, note)) return false;
         if (noteToChannel_[track][note] != channel) return false;
+        if (played) *played = playedNote_[track][note];
         noteToChannel_[track][note] = -1;
+        playedNote_[track][note] = -1;
         return true;
     }
 
@@ -73,20 +83,28 @@ public:
     }
 
     void clearTrack(int track) {
-        if (track >= 0 && track < kTracks) noteToChannel_[track].fill(-1);
+        if (track >= 0 && track < kTracks) {
+            noteToChannel_[track].fill(-1);
+            playedNote_[track].fill(-1);
+        }
     }
 
     void clearAll() {
-        for (auto& notes : noteToChannel_) notes.fill(-1);
+        for (int track = 0; track < kTracks; ++track) {
+            noteToChannel_[track].fill(-1);
+            playedNote_[track].fill(-1);
+        }
     }
 
 private:
+    static bool validNote(int note) { return note >= 0 && note < 128; }
     static bool valid(int track, int note) {
-        return track >= 0 && track < kTracks && note >= 0 && note < 128;
+        return track >= 0 && track < kTracks && validNote(note);
     }
 
     // -1 = nota non attiva; altrimenti canale MIDI che l'ha avviata.
     std::array<std::array<int, 128>, kTracks> noteToChannel_;
+    std::array<std::array<int, 128>, kTracks> playedNote_;
 };
 
 }  // namespace sint

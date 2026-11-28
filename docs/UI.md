@@ -78,6 +78,7 @@ Tabella compatta a 16 righe con colonne:
 | `#` | testo 1–16 | Canale 10 etichettato `10 (DRUM)` |
 | ON | checkbox | Disattiva la traccia senza cancellarne i parametri |
 | CH | combo `1..16 / OMNI` | OMNI evidenziato in blu |
+| TRS | spin −24..+24 | Semitoni della traccia, sommati al traspose globale; `0` = nessuno |
 | PRG | combo con nome GM | Nome dello strumento visibile; numero GM nel tooltip (es. `Acoustic Grand Piano — GM 1`) |
 | VOL | slider 0–127 | Valore numerico a destra |
 | PAN | slider L63..R63 | Centro marcato |
@@ -86,7 +87,7 @@ Tabella compatta a 16 righe con colonne:
 | SPLIT | testo `TUTTO` oppure `C3–C6` | Riepilogo dell'intervallo; i limiti si impostano in "Avanzate" |
 | ⚙ | pulsante | Apre/chiude "Avanzate" |
 
-**Avanzate (per riga):** `bankMSB`, `bankLSB`, `expression`; seconda riga con `Split da` / `Split a` (note MIDI `C-1`…`G9`), pulsante `Tutta la tastiera` e anteprima dell'intervallo. I limiti vengono riordinati automaticamente se invertiti.
+**Avanzate (per riga):** `bankMSB`, `bankLSB`, `expression`; seconda riga con `Split da` / `Split a` (note MIDI `C-1`…`G9`), pulsante `Tutta la tastiera` e anteprima dell'intervallo. I limiti vengono riordinati automaticamente se invertiti. Lo split filtra la nota **suonata**: il traspose non sposta la zona della tastiera.
 
 In basso: `Reverbero: on/off + tipo [Small room|Large room|Hall|Plate]` e `Chorus: on/off + profondità [1|2|3]`.
 
@@ -101,10 +102,11 @@ Gruppi disposti in verticale, con salvataggio automatico tranne "Applica" audio:
 1. **Audio**: dispositivo di output (WASAPI), sample rate, buffer, `[Applica audio]`. Non c'è più il selettore di API: l'unico backend è WASAPI e non richiede driver aggiuntivi. Se l'elenco dispositivi è vuoto compare un messaggio che invita a rileggere i dispositivi; la nuova configurazione diventa attiva solo dopo `[Applica audio]`.
    - **Polifonia massima** (16–256 voci, predefinito 128, passo 16): si applica subito alla modifica, senza riavviare lo stream audio, e viene salvata con le altre impostazioni. Valori bassi riducono il carico della CPU sui PC meno potenti.
 2. **MIDI**: dispositivo di input, `[Riscopri dispositivi]`, LED attività, contatore msg/s.
-3. **SoundFont**: elenco dei cinque banchi inclusi (5,7 / 20 / 40 / 148 / 82 MB, con RAM consigliata), selezione dell'attivo, `[Aggiungi .sf2/.sf3]`, `[Rimuovi]`, validità. Viene caricato solo il banco attivo.
-4. **Spartito TXT**: righe per pagina (default 40), caratteri per riga (default 100).
-5. **Generali**: ricorda ultima scena/pagina, wrap playlist, tema scuro/chiaro.
-6. **Libreria**: pulsanti `[Esporta libreria...]` e `[Importa libreria...]`, con richiamo degli ultimi percorsi usati. Gli stessi comandi sono disponibili anche nel menu `File`.
+3. **Trasposizione globale**: spin −24..+24 semitoni, applicata a tutte le tracce e sommata al valore `TRS` di ciascuna. Valori fuori intervallo vengono normalizzati. Le note già iniziate non cambiano altezza fino al rilascio.
+4. **SoundFont**: elenco dei cinque banchi inclusi (5,7 / 20 / 40 / 148 / 82 MB, con RAM consigliata), selezione dell'attivo, `[Aggiungi .sf2/.sf3]`, `[Rimuovi]`, validità. Viene caricato solo il banco attivo.
+5. **Spartito TXT**: righe per pagina (default 40), caratteri per riga (default 100).
+6. **Generali**: ricorda ultima scena/pagina, wrap playlist, tema scuro/chiaro.
+7. **Libreria**: pulsanti `[Esporta libreria...]` e `[Importa libreria...]`, con richiamo degli ultimi percorsi usati. Gli stessi comandi sono disponibili anche nel menu `File`.
 
 ---
 

@@ -58,6 +58,7 @@ private slots:
     void onExport();
     void onAudioApply();
     void onPolyphonyChanged(int voices);
+    void onGlobalTransposeChanged(int semitones);
     void onMidiApply();
     void onAddSoundFont();
     void onRemoveSoundFont(const QString& id);

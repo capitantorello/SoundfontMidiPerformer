@@ -45,6 +45,7 @@ private:
     QTableWidget* table_ = nullptr;
     std::array<QCheckBox*, kTracks> enabled_{};
     std::array<QComboBox*, kTracks> channels_{};
+    std::array<QSpinBox*, kTracks> transposes_{};
     std::array<QComboBox*, kTracks> programs_{};
     std::array<QSlider*, kTracks> volumes_{};
     std::array<QSlider*, kTracks> pans_{};

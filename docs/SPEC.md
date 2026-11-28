@@ -31,6 +31,7 @@ Il successo è misurabile con: latenza MIDI→audio entro la soglia definita in 
 | A6 | Configurazione e dati utente salvati in `%APPDATA%/SoundfontMidiPerformer/`, in JSON con numero di versione. Nessun dato segreto. | Assunzione documentata |
 | A7 | Risoluzione minima supportata **1024×600**; UI dettagliata in `docs/UI.md`. | Confermata dall'utente |
 | A8 | Spartito **integrato di default e staccabile** in finestra separata con toggle; la pagina è condivisa tra le due modalità. | Confermata dall'utente |
+| A9 | **Traspose**: globale (preferenza app) e per traccia (snapshot di scena), espressi in semitoni −24..+24 e sommati. Lo split filtra la nota MIDI in ingresso; i binding NOTE e il Note Tracker usano la nota grezza, mentre il synth riceve la nota trasposta (clamp 0..127). Le note già iniziate non vengono risintetizzate, ma vengono rilasciate sulla nota originariamente suonata. | Assunzione documentata |
 
 ---
 
@@ -76,13 +77,14 @@ Ogni requisito è scritto in forma verificabile. "Deve" = obbligatorio per la pr
 - **F4.3** Deve essere mostrato un indicatore di attività MIDI (lampada che lampeggia al messaggio ricevuto) e un contatore messaggi/s per diagnostica.
 - **F4.4** I messaggi MIDI che corrispondono a un binding di controllo (§ F7) devono essere consumati dalla logica di controllo e **non** instradati al synth, salvo il flag "passa al synth" del singolo binding.
 - **F4.5** I messaggi di clock, transport e SysEx devono essere ignorati dal motore sonoro (GM puro), ma disponibili come sorgente per i binding se implementabili senza SysEx.
+- **F4.6** Il traspose globale e quello per traccia devono essere sommati alla nota MIDI in ingresso prima della sintesi (§ A9). Lo split e i binding NOTE devono invece vedere la nota non trasposta. Il `Note Off` deve rilasciare la nota effettiva memorizzata all'Note On, anche se il traspose è stato cambiato nel frattempo; nessuna nota può restare appesa.
 
-**Accettazione:** una nota su canale 1 attiva solo le tracce il cui range contiene la nota e il cui canale è 1/OMNI; un CC mappato a "cambia pagina" non genera suono.
+**Accettazione:** una nota su canale 1 attiva solo le tracce il cui range contiene la nota e il cui canale è 1/OMNI; un CC mappato a "cambia pagina" non genera suono. Con traspose globale +2 e traccia 1 = −1, suonando Do4 (60) il synth riceve 61; un binding NOTE su 60 si attiva comunque; se il traspose cambia a +12 prima del rilascio, il Note Off spegne comunque la nota 61.
 
 ### F5 — Registrazioni, 10 scene e camb-performance
 
 - **F5.1** Una **Registrazione** è un'unità di memoria nominata che contiene esattamente **10 scene** numerate 1–10.
-- **F5.2** Ogni scena deve memorizzare uno snapshot completo di: 16 configurazioni traccia, effetti globali, programmi/banchi, volumi/pan/send/split, e numero di pagina corrente dello spartito.
+- **F5.2** Ogni scena deve memorizzare uno snapshot completo di: 16 configurazioni traccia (incluso il traspose per traccia), effetti globali, programmi/banchi, volumi/pan/send/split, e numero di pagina corrente dello spartito.
 - **F5.3** Il cambio scena deve applicare lo snapshot in modo atomico: *all notes off* → applicazione stato → ripresa. Nessuna nota deve rimanere accesa dopo il cambio.
 - **F5.4** La scena attiva deve essere visibile in UI e selezionabile sia da UI sia tramite i binding MIDI/tasto (§ F7).
 - **F5.5** Deve essere possibile creare, rinominare, duplicare, cancellare e riordinare Registrazioni. La cancellazione deve richiedere conferma.
@@ -141,13 +143,15 @@ Ogni requisito è scritto in forma verificabile. "Deve" = obbligatorio per la pr
   - `bankMSB`, `bankLSB`, `programma GM` (1–128); default banchi 0 (il SoundFont è globale, scelto in Impostazioni);
   - `volume` 0–127, `pan` L63..C..R63, `espressione` 0–127;
   - `reverbSend` 0–127, `chorusSend` 0–127;
-  - `splitLeft` 0–127, `splitRight` 0–127 (default 0 e 127).
+  - `splitLeft` 0–127, `splitRight` 0–127 (default 0 e 127);
+  - `transpose` −24..+24 semitoni (default 0), sommato al traspose globale.
 - **F9.2** Validazione: `splitLeft ≤ splitRight`; se l'utente inserisce valori invertiti, l'app deve correggerli automaticamente (swap) e mostrare un avviso.
 - **F9.3** Effetti globali: reverb on/off con almeno 4 tipologie (es. "room small", "room large", "hall", "plate") e chorus on/off con almeno 3 profondità; i send di traccia devono essere indipendenti.
 - **F9.4** Le modifiche a pan, send, volume e split devono essere applicate **a caldo**, senza riavviare note o scene, e senza glitch udibili.
 - **F9.5** Deve essere possibile copiare la configurazione di una traccia a un'altra e azzerare una traccia ai valori GM di default.
+- **F9.6** I valori di traspose globale e per traccia fuori da −24..+24 devono essere normalizzati al caricamento di `library.json` e le configurazioni pregresse senza il campo devono mantenere 0. Il traspose per traccia viaggia nel `.scenepack`; quello globale no.
 
-**Accettazione:** impostare traccia 1 = OMNI con split 0–59 e traccia 2 = OMNI con split 60–127, programmi diversi: suonando Do3 si sente solo il timbro 1, suonando Do4 solo il timbro 2; impostando entrambi i range 0–127 si sentono entrambi (layer).
+**Accettazione:** impostare traccia 1 = OMNI con split 0–59 e traccia 2 = OMNI con split 60–127, programmi diversi: suonando Do3 si sente solo il timbro 1, suonando Do4 solo il timbro 2; impostando entrambi i range 0–127 si sentono entrambi (layer). Con traspose globale +12 e traspose traccia −12 la nota suonata torna all'altezza originale senza cambiare gli split.
 
 ### F10 — Aspetti non funzionali e stabilità
 
@@ -188,7 +192,8 @@ AppSettings {
   soundFonts: [ SoundFont ],
   activeSoundFontId: string,
   shortcuts: [ MidiBinding ],
-  ui: { language: "it", scoreFullscreen: bool }
+  ui: { language: "it", scoreFullscreen: bool },
+   globalTranspose: -24..24     // semitoni applicati a tutte le tracce
 }
 
 SoundFont { id: uuid, path: string, displayName: string, valid: bool }
@@ -213,7 +218,8 @@ TrackSettings {
   bankMSB: 0..127, bankLSB: 0..127, program: 1..128,
   volume: 0..127, expression: 0..127, pan: -63..63,
   reverbSend: 0..127, chorusSend: 0..127,
-  splitLeft: 0..127, splitRight: 0..127   // splitLeft <= splitRight
+  splitLeft: 0..127, splitRight: 0..127,  // splitLeft <= splitRight
+  transpose: -24..24                       // semitoni della singola traccia
 }
 
 ScoreRef {

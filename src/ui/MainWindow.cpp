@@ -246,6 +246,8 @@ void MainWindow::buildUi() {
     });
     connect(settingsPane_, &SettingsPane::audioApplyRequested, this, &MainWindow::onAudioApply);
     connect(settingsPane_, &SettingsPane::polyphonyChanged, this, &MainWindow::onPolyphonyChanged);
+    connect(settingsPane_, &SettingsPane::globalTransposeChanged,
+            this, &MainWindow::onGlobalTransposeChanged);
     connect(settingsPane_, &SettingsPane::midiApplyRequested, this, &MainWindow::onMidiApply);
     connect(settingsPane_, &SettingsPane::soundFontAddRequested, this, &MainWindow::onAddSoundFont);
     connect(settingsPane_, &SettingsPane::soundFontRemoveRequested, this, &MainWindow::onRemoveSoundFont);
@@ -383,7 +385,7 @@ void MainWindow::applySceneToEngine() {
     const Registration* r = currentRegistration();
     if (!r) return;
     const auto& scene = r->scenes[clampInt(settings_.activeScene, 1, kScenes) - 1];
-    engine_.updateState(scene, settings_.bindings);
+    engine_.updateState(scene, settings_.bindings, settings_.globalTranspose);
 }
 
 void MainWindow::setActiveScene(int scene, bool fromMidi) {
@@ -968,6 +970,16 @@ void MainWindow::onPolyphonyChanged(int voices) {
         return;
     }
     settingsPane_->setStatus(QStringLiteral("Polifonia massima: %1 voci").arg(voices), false);
+    scheduleSave();
+}
+
+void MainWindow::onGlobalTransposeChanged(int semitones) {
+    if (updatingUi_) return;
+    const int clamped = clampInt(semitones, -kMaxTranspose, kMaxTranspose);
+    if (settings_.globalTranspose == clamped) return;
+    settings_.globalTranspose = clamped;
+    applySceneToEngine();
+    settingsPane_->setStatus(QStringLiteral("Traspose globale: %1 semitoni").arg(clamped), false);
     scheduleSave();
 }
 
