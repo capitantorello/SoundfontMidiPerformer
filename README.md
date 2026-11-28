@@ -36,7 +36,7 @@ C:\tools\vcpkg\bootstrap-vcpkg.bat -disableMetrics
 C:\tools\vcpkg\vcpkg.exe install "fluidsynth[sndfile]:x64-windows-v142" rtaudio:x64-windows-v142 rtmidi:x64-windows-v142 zlib:x64-windows-v142 --overlay-triplets=D:\progetti_vscode\sintetizzatore\cmake\triplets --triplet x64-windows-v142 --recurse
 ```
 
-La feature `sndfile` di FluidSynth è necessaria per leggere il SoundFont compresso `.sf3` incluso nel bundle. RtAudio viene installato **senza** la feature `asio`: il test `audio_apis` verifica che WASAPI sia presente e che ASIO non sia compilato.
+La feature `sndfile` di FluidSynth è necessaria per leggere il SoundFont compresso `.sf3` incluso nel bundle. RtAudio è compilato con le sole funzionalità essenziali e il test `audio_apis` verifica che WASAPI sia disponibile.
 
 ## Configurazione e build
 
@@ -90,9 +90,9 @@ Copyright (C) 2026 SoundfontMidiPerformer contributors.
 
 Il codice di SoundfontMidiPerformer è distribuito sotto **GNU GPLv3** (`LICENSE`; nel bundle come `licenses/SoundfontMidiPerformer-GPLv3.txt`). Il bundle include il sorgente corrispondente in `source/SoundfontMidiPerformer-src.zip` e l'avviso `licenses/SOURCES-NOTICE.txt`.
 
-Dipendenze (usate senza modifiche): Qt 5.15.2 LGPLv3, FluidSynth e libsndfile LGPL-2.1-or-later, RtAudio 6.0.1 MIT (**senza backend ASIO**), RtMidi MIT, zlib. I SoundFont inclusi mantengono le proprie licenze, documentate nelle sezioni soprastanti e nei file in `assets/`; TimGM6mb è GPL-2.0, gli altri sono MIT.
+Dipendenze (usate senza modifiche): Qt 5.15.2 LGPLv3, FluidSynth e libsndfile LGPL-2.1-or-later, RtAudio 6.0.1 MIT, RtMidi MIT, zlib. I SoundFont inclusi mantengono le proprie licenze, documentate nelle sezioni soprastanti e nei file in `assets/`; TimGM6mb è GPL-2.0, gli altri sono MIT.
 
-Nessun codice, SDK o driver ASIO è distribuito o compilato: l'unico backend audio è WASAPI. Non sono necessari accordi Steinberg.
+L'unico backend audio è WASAPI e non richiede driver aggiuntivi.
 
 ## Rigenerazione dell'icona
 
