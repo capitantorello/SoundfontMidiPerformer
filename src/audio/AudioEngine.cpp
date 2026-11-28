@@ -341,6 +341,21 @@ void AudioEngine::updateState(const Scene& scene, const std::vector<MidiBinding>
         retiredStates_.emplace_back(old);
     }
     applyStateToSynth(*next);
+    // Se un controllo viene disabilitato mentre il suo valore era attivo,
+    // riportiamo il canale GM a riposo: sustain e modulation vengono rilasciati
+    // e il pitch bend torna al centro, così non restano effetti "incollati".
+    if (old && synth_) {
+        for (int i = 0; i < kTracks; ++i) {
+            const auto& before = old->tracks[i];
+            const auto& after = next->tracks[i];
+            if (before.receiveSustain && !after.receiveSustain)
+                fluid_synth_cc(synth_, i, 64, 0);
+            if (before.receiveModulation && !after.receiveModulation)
+                fluid_synth_cc(synth_, i, 1, 0);
+            if (before.receivePitchBend && !after.receivePitchBend)
+                fluid_synth_pitch_bend(synth_, i, 8192);
+        }
+    }
 }
 
 void AudioEngine::panic() {
@@ -435,6 +450,7 @@ void AudioEngine::processMidi(const MidiEvent& e) {
                 }
                 break;
             case 0xb0:
+                if (!acceptsControlChange(t, e.data1)) break;
                 if (e.data1 == 120 || e.data1 == 123) {
                     fluid_synth_all_notes_off(synth_, i);
                     activeNotes_.clearTrack(i);
@@ -454,7 +470,8 @@ void AudioEngine::processMidi(const MidiEvent& e) {
                 fluid_synth_channel_pressure(synth_, i, e.data1);
                 break;
             case 0xe0:
-                fluid_synth_pitch_bend(synth_, i, (e.data2 << 7) | e.data1);
+                if (acceptsPitchBend(t))
+                    fluid_synth_pitch_bend(synth_, i, (e.data2 << 7) | e.data1);
                 break;
             default:
                 break;

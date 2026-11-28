@@ -139,11 +139,25 @@ TracksPane::TracksPane(QWidget* parent) : QWidget(parent) {
     advLayout->addWidget(splitMax_, 1, 3);
     advLayout->addWidget(splitReset, 1, 4);
     advLayout->addWidget(splitPreview_, 1, 5, 1, 3);
+
+    receiveSustain_ = new QCheckBox(QStringLiteral("Sustain (CC64)"), advanced);
+    receivePitchBend_ = new QCheckBox(QStringLiteral("Pitch bend"), advanced);
+    receiveModulation_ = new QCheckBox(QStringLiteral("Modulazione (CC1)"), advanced);
+    receiveSustain_->setToolTip(QStringLiteral("Ricevi il pedale sustain (CC 64) su questa traccia"));
+    receivePitchBend_->setToolTip(QStringLiteral("Ricevi i messaggi Pitch Bend su questa traccia"));
+    receiveModulation_->setToolTip(QStringLiteral("Ricevi la modulazione (CC 1) su questa traccia"));
+    advLayout->addWidget(new QLabel(QStringLiteral("Ricevi:"), advanced), 2, 0);
+    advLayout->addWidget(receiveSustain_, 2, 1);
+    advLayout->addWidget(receivePitchBend_, 2, 2);
+    advLayout->addWidget(receiveModulation_, 2, 3, 1, 3);
     advLayout->setColumnStretch(5, 1);
 
     connect(bankMsb_, qOverload<int>(&QSpinBox::valueChanged), this, &TracksPane::emitChanged);
     connect(bankLsb_, qOverload<int>(&QSpinBox::valueChanged), this, &TracksPane::emitChanged);
     connect(expression_, qOverload<int>(&QSpinBox::valueChanged), this, &TracksPane::emitChanged);
+    connect(receiveSustain_, &QCheckBox::toggled, this, &TracksPane::emitChanged);
+    connect(receivePitchBend_, &QCheckBox::toggled, this, &TracksPane::emitChanged);
+    connect(receiveModulation_, &QCheckBox::toggled, this, &TracksPane::emitChanged);
     connect(splitMin_, qOverload<int>(&QComboBox::currentIndexChanged),
             this, &TracksPane::onSplitChanged);
     connect(splitMax_, qOverload<int>(&QComboBox::currentIndexChanged),
@@ -198,6 +212,9 @@ void TracksPane::refreshSplitLabel(int row, int left, int right) {
 void TracksPane::setTracks(const std::array<TrackSettings, kTracks>& tracks) {
     updating_ = true;
     cached_ = tracks;
+    // I controlli "Avanzate" appartengono alla vecchia scena: non devono
+    // sovrascrivere i nuovi valori quando cambia la registrazione/scena.
+    selectedRow_ = -1;
     for (int i = 0; i < kTracks; ++i) {
         const auto& t = tracks[i];
         QSignalBlocker b1(enabled_[i]), b2(channels_[i]), b3(programs_[i]);
@@ -250,6 +267,9 @@ std::array<TrackSettings, kTracks> TracksPane::tracks() const {
     result[row].expression = expression_->value();
     result[row].splitLeft = splitMin_->currentIndex();
     result[row].splitRight = splitMax_->currentIndex();
+    result[row].receiveSustain = receiveSustain_->isChecked();
+    result[row].receivePitchBend = receivePitchBend_->isChecked();
+    result[row].receiveModulation = receiveModulation_->isChecked();
     for (auto& t : result)
         if (t.splitLeft > t.splitRight) std::swap(t.splitLeft, t.splitRight);
     return result;
@@ -277,23 +297,30 @@ void TracksPane::emitGlobalChanged() {
 
 void TracksPane::onSelectionChanged() {
     const int row = clampInt(table_->currentRow(), 0, kTracks - 1);
-    if (selectedRow_ != row) {
+    if (selectedRow_ >= 0 && selectedRow_ != row) {
         // Salva i valori avanzati della riga precedente.
         cached_[selectedRow_].bankMSB = bankMsb_->value();
         cached_[selectedRow_].bankLSB = bankLsb_->value();
         cached_[selectedRow_].expression = expression_->value();
         cached_[selectedRow_].splitLeft = splitMin_->currentIndex();
         cached_[selectedRow_].splitRight = splitMax_->currentIndex();
+        cached_[selectedRow_].receiveSustain = receiveSustain_->isChecked();
+        cached_[selectedRow_].receivePitchBend = receivePitchBend_->isChecked();
+        cached_[selectedRow_].receiveModulation = receiveModulation_->isChecked();
     }
     selectedRow_ = row;
     const auto& t = cached_[row];
     QSignalBlocker b1(bankMsb_), b2(bankLsb_), b3(expression_);
     QSignalBlocker b4(splitMin_), b5(splitMax_);
+    QSignalBlocker b6(receiveSustain_), b7(receivePitchBend_), b8(receiveModulation_);
     bankMsb_->setValue(t.bankMSB);
     bankLsb_->setValue(t.bankLSB);
     expression_->setValue(t.expression);
     splitMin_->setCurrentIndex(clampInt(t.splitLeft, 0, 127));
     splitMax_->setCurrentIndex(clampInt(t.splitRight, 0, 127));
+    receiveSustain_->setChecked(t.receiveSustain);
+    receivePitchBend_->setChecked(t.receivePitchBend);
+    receiveModulation_->setChecked(t.receiveModulation);
     splitPreview_->setText(splitRangeLabel(t.splitLeft, t.splitRight));
 }
 

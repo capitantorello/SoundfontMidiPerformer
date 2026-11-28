@@ -60,7 +60,9 @@ Poiché gli estremi dello split sono **inclusivi**, la nota 59 va ancora al bass
 
 Per suonare in un'altra tonalità senza spostare le mani sullo spartito, imposta il **traspose globale** in Impostazioni → Trasposizione globale (per esempio `+2`) e, se una traccia deve restare all'altezza originale, metti il suo `TRS` a `-2`. I due valori si sommano: con `+2` globale e `-2` sulla traccia 1 la nota suonata 60 torna a 60. Lo split continua a filtrare la nota **suonata**, quindi la zona bassa/destra della tastiera non cambia; i binding NOTE e il MIDI learn ricevono anch'essi la nota grezza. Le note già tenute non vengono risintetizzate: cambia traspose tra una frase e l'altra, o premi Esc per un panic.
 
-Le **10 scene** della registrazione possono rappresentare i brani del set: ogni scena memorizza programmi, volumi, pan, send di riverbero/chorus, split e traspose di ciascuna traccia. Passi da un brano all'altro con F1–F10 o con i CC dedicati, senza perdere tempo a richiamare patch.
+Se una traccia non deve reagire a un controllo — per esempio il pedale sustain sulle percussioni o il pitch bend su un pad — apri **Tracce → Avanzate** sulla riga voluta e deseleziona `Sustain (CC64)`, `Pitch bend` o `Modulazione (CC1)`. Le tre opzioni sono attive di default, sono indipendenti e vengono memorizzate nella scena. Disabilitando un controllo mentre era già attivo, il canale GM torna subito a riposo: non restano note sostenute né bend/modulazione "incollati". I binding globali (cambio scena, pagina, ecc.) continuano a funzionare anche se la traccia non riceve il controllo.
+
+Le **10 scene** della registrazione possono rappresentare i brani del set: ogni scena memorizza programmi, volumi, pan, send di riverbero/chorus, split, traspose e filtri di ricezione di ciascuna traccia. Passi da un brano all'altro con F1–F10 o con i CC dedicati, senza perdere tempo a richiamare patch.
 
 ## Controlli durante il concerto
 

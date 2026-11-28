@@ -89,6 +89,8 @@ Tabella compatta a 16 righe con colonne:
 
 **Avanzate (per riga):** `bankMSB`, `bankLSB`, `expression`; seconda riga con `Split da` / `Split a` (note MIDI `C-1`…`G9`), pulsante `Tutta la tastiera` e anteprima dell'intervallo. I limiti vengono riordinati automaticamente se invertiti. Lo split filtra la nota **suonata**: il traspose non sposta la zona della tastiera.
 
+Terza riga, **Ricevi**: `Sustain (CC64)`, `Pitch bend`, `Modulazione (CC1)`, tutti spuntati di default. Si applicano solo alla traccia selezionata e vengono salvati con la scena. Se disabiliti un controllo mentre era attivo, il canale GM di quella traccia torna a riposo (pedale e modulazione a 0, bend centrato); i binding globali continuano a ricevere i messaggi MIDI normalmente.
+
 In basso: `Reverbero: on/off + tipo [Small room|Large room|Hall|Plate]` e `Chorus: on/off + profondità [1|2|3]`.
 
 ### 4.3 Controlli

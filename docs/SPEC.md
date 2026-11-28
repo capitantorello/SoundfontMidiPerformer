@@ -32,6 +32,7 @@ Il successo è misurabile con: latenza MIDI→audio entro la soglia definita in 
 | A7 | Risoluzione minima supportata **1024×600**; UI dettagliata in `docs/UI.md`. | Confermata dall'utente |
 | A8 | Spartito **integrato di default e staccabile** in finestra separata con toggle; la pagina è condivisa tra le due modalità. | Confermata dall'utente |
 | A9 | **Traspose**: globale (preferenza app) e per traccia (snapshot di scena), espressi in semitoni −24..+24 e sommati. Lo split filtra la nota MIDI in ingresso; i binding NOTE e il Note Tracker usano la nota grezza, mentre il synth riceve la nota trasposta (clamp 0..127). Le note già iniziate non vengono risintetizzate, ma vengono rilasciate sulla nota originariamente suonata. | Assunzione documentata |
+| A10 | **Filtri di controllo per traccia**: sustain = CC 64, modulazione = CC 1, pitch bend = messaggi `0xE0`. I tre flag sono true di default per retrocompatibilità; CC di reset (120/121/123) e gli altri controlli non vengono filtrati. Quando un flag passa da true a false, lo stato GM del canale viene riportato a riposo. | Assunzione documentata |
 
 ---
 
@@ -150,8 +151,9 @@ Ogni requisito è scritto in forma verificabile. "Deve" = obbligatorio per la pr
 - **F9.4** Le modifiche a pan, send, volume e split devono essere applicate **a caldo**, senza riavviare note o scene, e senza glitch udibili.
 - **F9.5** Deve essere possibile copiare la configurazione di una traccia a un'altra e azzerare una traccia ai valori GM di default.
 - **F9.6** I valori di traspose globale e per traccia fuori da −24..+24 devono essere normalizzati al caricamento di `library.json` e le configurazioni pregresse senza il campo devono mantenere 0. Il traspose per traccia viaggia nel `.scenepack`; quello globale no.
+- **F9.7** Per ogni traccia devono essere configurabili tre flag di ricezione: `receiveSustain` (CC 64), `receivePitchBend` (messaggi `0xE0`) e `receiveModulation` (CC 1), tutti `true` di default. I flag fanno parte dello snapshot della scena e viaggiano nel `.scenepack`; configurazioni pregresse senza i campi devono mantenere `true`. Quando un flag passa da `true` a `false`, il rispettivo stato GM del canale viene riportato a riposo (sustain/modulazione a 0, pitch bend centrato a 8192) senza riavviare le note. I binding globali e i controlli di reset (CC 120/121/123) non sono filtrati da questi flag.
 
-**Accettazione:** impostare traccia 1 = OMNI con split 0–59 e traccia 2 = OMNI con split 60–127, programmi diversi: suonando Do3 si sente solo il timbro 1, suonando Do4 solo il timbro 2; impostando entrambi i range 0–127 si sentono entrambi (layer). Con traspose globale +12 e traspose traccia −12 la nota suonata torna all'altezza originale senza cambiare gli split.
+**Accettazione:** impostare traccia 1 = OMNI con split 0–59 e traccia 2 = OMNI con split 60–127, programmi diversi: suonando Do3 si sente solo il timbro 1, suonando Do4 solo il timbro 2; impostando entrambi i range 0–127 si sentono entrambi (layer). Con traspose globale +12 e traspose traccia −12 la nota suonata torna all'altezza originale senza cambiare gli split. Disabilitando il sustain sulla traccia 1 e premendo il pedale, solo la traccia 2 sostiene le note; se il pedale era già premuto, disabilitare il flag rilascia subito le note sostenute sulla traccia 1.
 
 ### F10 — Aspetti non funzionali e stabilità
 
@@ -193,7 +195,7 @@ AppSettings {
   activeSoundFontId: string,
   shortcuts: [ MidiBinding ],
   ui: { language: "it", scoreFullscreen: bool },
-   globalTranspose: -24..24     // semitoni applicati a tutte le tracce
+  globalTranspose: -24..24     // semitoni applicati a tutte le tracce
 }
 
 SoundFont { id: uuid, path: string, displayName: string, valid: bool }
@@ -219,7 +221,10 @@ TrackSettings {
   volume: 0..127, expression: 0..127, pan: -63..63,
   reverbSend: 0..127, chorusSend: 0..127,
   splitLeft: 0..127, splitRight: 0..127,  // splitLeft <= splitRight
-  transpose: -24..24                       // semitoni della singola traccia
+  transpose: -24..24,                      // semitoni della singola traccia
+  receiveSustain: bool (default true),     // CC 64
+  receivePitchBend: bool (default true),   // messaggi 0xE0
+  receiveModulation: bool (default true)   // CC 1
 }
 
 ScoreRef {

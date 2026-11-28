@@ -59,11 +59,14 @@ private:
     QComboBox* splitMin_ = nullptr;
     QComboBox* splitMax_ = nullptr;
     QLabel* splitPreview_ = nullptr;
+    QCheckBox* receiveSustain_ = nullptr;
+    QCheckBox* receivePitchBend_ = nullptr;
+    QCheckBox* receiveModulation_ = nullptr;
     QCheckBox* reverbOn_ = nullptr;
     QComboBox* reverbType_ = nullptr;
     QCheckBox* chorusOn_ = nullptr;
     QSpinBox* chorusDepth_ = nullptr;
-    int selectedRow_ = 0;
+    int selectedRow_ = -1;
     bool updating_ = false;
 };
 
