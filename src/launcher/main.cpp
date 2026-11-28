@@ -1,5 +1,5 @@
 // SoundfontMidiPerformer — bundle a file unico.
-// Estrae le risorse incorporate (%LOCALAPPDATA%\SoundfontMidiPerformer\App) e avvia
+// Estrae le risorse incorporate (%LOCALAPPDATA%\SoundfontMidiPerformer\App_x64 o App_x86) e avvia
 // SoundfontMidiPerformer_Core.exe. Nessuna dipendenza da Qt o da altre DLL.
 
 #include <windows.h>
@@ -181,7 +181,12 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     std::wstring base = envWide(L"LOCALAPPDATA");
     if (base.empty()) base = envWide(L"TEMP");
     if (base.empty()) base = L".";
-    const std::wstring appDir = base + L"\\SoundfontMidiPerformer\\App";
+#ifdef _WIN64
+    const wchar_t* const archSuffix = L"_x64";
+#else
+    const wchar_t* const archSuffix = L"_x86";
+#endif
+    const std::wstring appDir = base + L"\\SoundfontMidiPerformer\\App" + archSuffix;
     const std::wstring markerPath = appDir + L"\\payload.ver";
     const std::wstring exePath = appDir + L"\\SoundfontMidiPerformer_Core.exe";
     const std::string marker = payloadHash(payload, payloadSize);

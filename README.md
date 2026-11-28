@@ -4,9 +4,9 @@ Expander GM multitimbrico a 16 tracce per Windows 7 SP1 e successivi, pensato pe
 
 ## Distribuzione
 
-`dist/SoundfontMidiPerformer.exe` (copia di `build/Release/SoundfontMidiPerformer.exe`) è un **file unico**: contiene l'applicazione, tutte le DLL (Qt, FluidSynth, RtAudio, RtMidi, zlib) e cinque SoundFont GM di dimensioni diverse. Non serve installare Qt né le dipendenze. All'avvio estrae i file in `%LOCALAPPDATA%\SoundfontMidiPerformer\App` solo se il contenuto è cambiato. Dati e impostazioni utente restano in `%APPDATA%\SoundfontMidiPerformer\library.json`. Il bundle pesa circa 362 MB: sono inclusi banchi per RAM bassa, media, alta, molto alta e molto elevata.
+`dist/SoundfontMidiPerformer.exe` (64 bit, copia di `build/Release/SoundfontMidiPerformer.exe`) e `dist/SoundfontMidiPerformer_x86.exe` (32 bit, copia di `build/win32/Release/SoundfontMidiPerformer.exe`) sono **file unici**: contengono l'applicazione, tutte le DLL (Qt, FluidSynth, RtAudio, RtMidi, zlib) e cinque SoundFont GM di dimensioni diverse. Non serve installare Qt né le dipendenze. All'avvio estraggono i file rispettivamente in `%LOCALAPPDATA%\SoundfontMidiPerformer\App_x64` e `App_x86` solo se il contenuto è cambiato, così possono coesistere sulla stessa macchina; dati e impostazioni utente restano condivisi in `%APPDATA%\SoundfontMidiPerformer\library.json`. Ogni bundle pesa circa 350–362 MB: sono inclusi banchi per RAM bassa, media, alta, molto alta e molto elevata.
 
-I cinque SoundFont in `assets/soundfonts/` e il bundle in `dist/` sono tracciati con **Git LFS**, necessario perché superano il limite GitHub di 100 MB per file. Dopo `git clone`, installare Git LFS ed eseguire `git lfs pull`: senza LFS si ottengono solo file puntatore di circa 130 byte.
+I cinque SoundFont in `assets/soundfonts/` e i bundle in `dist/` sono tracciati con **Git LFS**, necessario perché superano il limite GitHub di 100 MB per file. Dopo `git clone`, installare Git LFS ed eseguire `git lfs pull`: senza LFS si ottengono solo file puntatore di circa 130 byte.
 
 Per lo scenario del tastierista dal vivo con master keyboard, PC anche economico e budget limitato, vedi [`docs/LIVE_GUIDE.md`](docs/LIVE_GUIDE.md).
 
@@ -26,8 +26,8 @@ Per lo scenario del tastierista dal vivo con master keyboard, PC anche economico
 
 - Windows 7 SP1 o successivo (per eseguire); build verificata con Visual Studio 2019 BuildTools (v142).
 - CMake 3.16+ e PowerShell 5+ (per creare il payload del bundle).
-- Qt 5.15.2 LTS `msvc2019_64` con `qtwebengine` (fornisce anche i DLL QtPdf; gli header QtPdf sono inclusi in `third_party/QtPdf`).
-- vcpkg con triplet `x64-windows-v142` incluso in `cmake/triplets`.
+- Qt 5.15.2 LTS `msvc2019_64` per x64 o `msvc2019` per Win32, entrambi con `qtwebengine` (fornisce anche i DLL QtPdf; gli header QtPdf sono inclusi in `third_party/QtPdf`).
+- vcpkg con i triplet `x64-windows-v142` e `x86-windows-v142` inclusi in `cmake/triplets`.
 
 ```powershell
 py -m aqt install-qt windows desktop 5.15.2 win64_msvc2019_64 -m qtwebengine --outputdir C:\Qt
@@ -46,6 +46,18 @@ La feature `sndfile` di FluidSynth è necessaria per leggere il SoundFont compre
   "-DVCPKG_TARGET_TRIPLET=x64-windows-v142" `
   "-DCMAKE_PREFIX_PATH=C:\Qt\5.15.2\msvc2019_64"
 & 'C:\Program Files\CMake\bin\cmake.exe' --build build --config Release
+```
+
+Per la versione 32 bit:
+
+```powershell
+py -m aqt install-qt windows desktop 5.15.2 win32_msvc2019 -m qtwebengine --outputdir C:\Qt
+C:\tools\vcpkg\vcpkg.exe install "fluidsynth[sndfile]:x86-windows-v142" rtaudio:x86-windows-v142 rtmidi:x86-windows-v142 zlib:x86-windows-v142 --overlay-triplets=D:\progetti_vscode\sintetizzatore\cmake\triplets --triplet x86-windows-v142 --recurse
+& 'C:\Program Files\CMake\bin\cmake.exe' -S . -B build/win32 -G 'Visual Studio 16 2019' -A Win32 `
+  "-DCMAKE_TOOLCHAIN_FILE=C:\tools\vcpkg\scripts\buildsystems\vcpkg.cmake" `
+  "-DVCPKG_TARGET_TRIPLET=x86-windows-v142" `
+  "-DCMAKE_PREFIX_PATH=C:\Qt\5.15.2\msvc2019"
+& 'C:\Program Files\CMake\bin\cmake.exe' --build build/win32 --config Release
 ```
 
 I test del core:
