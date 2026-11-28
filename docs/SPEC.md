@@ -43,8 +43,9 @@ Ogni requisito è scritto in forma verificabile. "Deve" = obbligatorio per la pr
 - **F1.1** Al primo avvio l'app deve mostrare una procedura guidata con: (a) selezione dispositivo audio di output, (b) sample rate e buffer, (c) selezione dispositivo MIDI di input, (d) selezione/indicazione del SoundFont.
 - **F1.2** Se non esiste alcun dispositivo audio o MIDI, l'app deve avviarsi comunque in modalità "nessun dispositivo", mostrare un banner di errore esplicito e consentire la riconfigurazione; non deve chiudersi né generare eccezioni non gestite.
 - **F1.3** Le impostazioni devono essere persistite e ripristinate all'avvio successivo.
+- **F1.4** La compilazione deve essere disponibile per **entrambe le architetture, x64 e x86 (Win32)**, con MSVC v142 e Qt 5.15.2 (`msvc2019_64` e `msvc2019`). La distribuzione deve includere due bundle auto-estrattenti distinti, che estraggono rispettivamente in `App_x64` e `App_x86` per poter coesistere sulla stessa macchina, condividendo solo i dati utente in `%APPDATA%/SoundfontMidiPerformer/`. README e SPEC devono riportare i comandi di build per entrambe le architetture.
 
-**Accettazione:** disconnettendo tutte le periferiche e riavviando, l'app si apre, mostra il banner e permette di riconfigurare senza reinstallare.
+**Accettazione:** disconnettendo tutte le periferiche e riavviando, l'app si apre, mostra il banner e permette di riconfigurare senza reinstallare. Inoltre i due bundle devono risultare rispettivamente PE x64 e PE x86 e, eseguiti in sequenza sulla stessa macchina, devono lasciare intatti entrambi i file `SoundfontMidiPerformer_Core.exe` nelle proprie cartelle.
 
 ### F2 — Motore sonoro GM multitimbrico
 
@@ -53,7 +54,7 @@ Ogni requisito è scritto in forma verificabile. "Deve" = obbligatorio per la pr
 - **F2.3** I messaggi SysEx e i dati XG/GS devono essere **ignorati** e, se opportuno, segnalati nel log; non devono alterare lo stato del synth.
 - **F2.4** Deve essere possibile scegliere il file SoundFont da disco e cambiarlo a runtime; il cambio deve applicarsi ai canali che non stanno suonando e deve essere rifiutato con messaggio se il file non è un SF2/SF3 valido.
 - **F2.5** Devono essere forniti cinque SoundFont GM con tutti i 128 strumenti e la mappa percussioni completa, scali per RAM disponibile: TimGM6mb (5,7 MB / GPL-2.0), FluidR3 SF3 (20 MB / MIT, predefinito), MuseScore General SF3 (40 MB / MIT), FluidR3 GM SF2 (148 MB / MIT), MuseScore General HQ SF3 (82 MB su disco, circa 470 MB di RAM / MIT). Viene caricato solo il SoundFont attivo; le licenze sono in `assets/`.
-- **F2.6** Polifonia configurabile 64–256 voci, default 128; al superamento deve essere applicato voice stealing della voce più vecchia, senza crash.
+- **F2.6** Polifonia configurabile 16–256 voci, default 128; al superamento deve essere applicato voice stealing della voce più vecchia, senza crash.
 
 **Accettazione:** caricato il SoundFont, inviando Program Change 1 su ogni canale 1–16 si ottengono 16 timbri distinti; il canale 10 produce percussioni; l'invio di SysEx arbitrario non modifica il suono.
 
