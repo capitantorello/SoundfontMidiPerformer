@@ -35,12 +35,11 @@ private slots:
     void emitChanged();
     void emitGlobalChanged();
     void onSelectionChanged();
-    void onSplitChanged();
     void onSplitReset();
 
 private:
     QWidget* makeNumeric(int min, int max, QSlider** slider, QSpinBox** spin);
-    void refreshSplitLabel(int row, int left, int right);
+    void onSplitChanged(int row, QComboBox* changed);
 
     QTableWidget* table_ = nullptr;
     std::array<QCheckBox*, kTracks> enabled_{};
@@ -51,17 +50,17 @@ private:
     std::array<QSlider*, kTracks> pans_{};
     std::array<QSpinBox*, kTracks> reverb_{};
     std::array<QSpinBox*, kTracks> chorus_{};
+    std::array<QComboBox*, kTracks> splitFrom_{};
+    std::array<QComboBox*, kTracks> splitTo_{};
+    std::array<QCheckBox*, kTracks> receiveSustain_{};
+    std::array<QCheckBox*, kTracks> receivePitchBend_{};
+    std::array<QCheckBox*, kTracks> receiveModulation_{};
     std::array<TrackSettings, kTracks> cached_;
 
     QSpinBox* bankMsb_ = nullptr;
     QSpinBox* bankLsb_ = nullptr;
     QSpinBox* expression_ = nullptr;
-    QComboBox* splitMin_ = nullptr;
-    QComboBox* splitMax_ = nullptr;
     QLabel* splitPreview_ = nullptr;
-    QCheckBox* receiveSustain_ = nullptr;
-    QCheckBox* receivePitchBend_ = nullptr;
-    QCheckBox* receiveModulation_ = nullptr;
     QCheckBox* reverbOn_ = nullptr;
     QComboBox* reverbType_ = nullptr;
     QCheckBox* chorusOn_ = nullptr;

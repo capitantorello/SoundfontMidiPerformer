@@ -23,9 +23,9 @@ Per lo scenario del tastierista dal vivo con master keyboard, PC anche economico
 
 - Motore FluidSynth (GM standard) con RtAudio per l'uscita e RtMidi per l'ingresso MIDI.
 - Polifonia massima selezionabile in **Impostazioni → Audio** (16–256 voci, predefinito 128): il cambiamento è immediato, senza riavviare l'audio, e viene salvato in `library.json`.
-- 16 tracce con canale di ricezione (OMNI o 1–16), programma GM (nome visibile nella colonna PRG), bank, volume, pan, send riverbero/chorus e split point sinistro/destro inclusivi.
+- 16 tracce con canale di ricezione (OMNI o 1–16), programma GM (nome visibile nella colonna PRG), bank, volume, pan, send riverbero/chorus e split point sinistro/destro inclusivi (colonne **DA**/**A** nella griglia).
 - Trasposizione a semitoni globale (**Impostazioni → Trasposizione globale**) e per singola traccia (colonna **TRS**): si sommano, intervallo −24..+24 ciascuna. Lo split e i binding NOTE restano sulla nota grezza in ingresso; i `Note Off` rilasciano sempre la nota effettivamente suonata.
-- Per ogni traccia si può abilitare separatamente la ricezione di **sustain (CC 64)**, **modulazione (CC 1)** e **pitch bend**: le opzioni sono in **Tracce → Avanzate** e sono attive di default. Disabilitandone una, il canale GM viene riportato a riposo (sustain/modulazione a 0, bend centrato).
+- Per ogni traccia si può abilitare separatamente la ricezione di **sustain (CC 64)**, **modulazione (CC 1)** e **pitch bend**: le opzioni sono le colonne **SUS**, **MOD** e **PB** della griglia **Tracce** e sono attive di default. Disabilitandone una, il canale GM viene riportato a riposo (sustain/modulazione a 0, bend centrato).
 - 10 scene per ogni registrazione con effetti globali per scena.
 - Spartito PDF, TXT o immagine associato al brano, con cambio pagina MIDI/tasto, zoom e finestra staccabile/schermo intero.
 - Playlist configurabili con navigazione, ciclicità e doppio clic per scegliere un brano.

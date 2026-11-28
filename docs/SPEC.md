@@ -144,14 +144,14 @@ Ogni requisito è scritto in forma verificabile. "Deve" = obbligatorio per la pr
   - `bankMSB`, `bankLSB`, `programma GM` (1–128); default banchi 0 (il SoundFont è globale, scelto in Impostazioni);
   - `volume` 0–127, `pan` L63..C..R63, `espressione` 0–127;
   - `reverbSend` 0–127, `chorusSend` 0–127;
-  - `splitLeft` 0–127, `splitRight` 0–127 (default 0 e 127);
+  - `splitLeft` 0–127, `splitRight` 0–127 (default 0 e 127), mostrati nelle colonne `DA`/`A` della griglia;
   - `transpose` −24..+24 semitoni (default 0), sommato al traspose globale.
 - **F9.2** Validazione: `splitLeft ≤ splitRight`; se l'utente inserisce valori invertiti, l'app deve correggerli automaticamente (swap) e mostrare un avviso.
 - **F9.3** Effetti globali: reverb on/off con almeno 4 tipologie (es. "room small", "room large", "hall", "plate") e chorus on/off con almeno 3 profondità; i send di traccia devono essere indipendenti.
 - **F9.4** Le modifiche a pan, send, volume e split devono essere applicate **a caldo**, senza riavviare note o scene, e senza glitch udibili.
 - **F9.5** Deve essere possibile copiare la configurazione di una traccia a un'altra e azzerare una traccia ai valori GM di default.
 - **F9.6** I valori di traspose globale e per traccia fuori da −24..+24 devono essere normalizzati al caricamento di `library.json` e le configurazioni pregresse senza il campo devono mantenere 0. Il traspose per traccia viaggia nel `.scenepack`; quello globale no.
-- **F9.7** Per ogni traccia devono essere configurabili tre flag di ricezione: `receiveSustain` (CC 64), `receivePitchBend` (messaggi `0xE0`) e `receiveModulation` (CC 1), tutti `true` di default. I flag fanno parte dello snapshot della scena e viaggiano nel `.scenepack`; configurazioni pregresse senza i campi devono mantenere `true`. Quando un flag passa da `true` a `false`, il rispettivo stato GM del canale viene riportato a riposo (sustain/modulazione a 0, pitch bend centrato a 8192) senza riavviare le note. I binding globali e i controlli di reset (CC 120/121/123) non sono filtrati da questi flag.
+- **F9.7** Per ogni traccia devono essere configurabili e mostrati direttamente nella griglia tre flag di ricezione: `receiveSustain` (colonna `SUS`, CC 64), `receivePitchBend` (colonna `PB`, messaggi `0xE0`) e `receiveModulation` (colonna `MOD`, CC 1), tutti `true` di default. I flag fanno parte dello snapshot della scena e viaggiano nel `.scenepack`; configurazioni pregresse senza i campi devono mantenere `true`. Quando un flag passa da `true` a `false`, il rispettivo stato GM del canale viene riportato a riposo (sustain/modulazione a 0, pitch bend centrato a 8192) senza riavviare le note. I binding globali e i controlli di reset (CC 120/121/123) non sono filtrati da questi flag.
 
 **Accettazione:** impostare traccia 1 = OMNI con split 0–59 e traccia 2 = OMNI con split 60–127, programmi diversi: suonando Do3 si sente solo il timbro 1, suonando Do4 solo il timbro 2; impostando entrambi i range 0–127 si sentono entrambi (layer). Con traspose globale +12 e traspose traccia −12 la nota suonata torna all'altezza originale senza cambiare gli split. Disabilitando il sustain sulla traccia 1 e premendo il pedale, solo la traccia 2 sostiene le note; se il pedale era già premuto, disabilitare il flag rilascia subito le note sostenute sulla traccia 1.
 
