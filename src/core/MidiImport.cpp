@@ -23,8 +23,6 @@
 namespace sint {
 namespace {
 
-constexpr int kBlockLines = 32;
-
 std::string lower(std::string value) {
     for (char& c : value) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     return value;
@@ -198,11 +196,53 @@ std::string canonicalChord(std::string token) {
     return std::string();
 }
 
+// Riconosce accordi con basso esplicito ("C/G", "C / G", "Cmaj7/G") per
+// conservarli come singola riga di accordo invece di scomporli in token.
+bool isSlashChordText(const std::string& value) {
+    if (value.find('/') == std::string::npos) return false;
+    bool found = false;
+    std::size_t begin = 0;
+    while (true) {
+        const std::size_t end = value.find('/', begin);
+        const std::string part = trim(value.substr(begin, end == std::string::npos
+                                                          ? std::string::npos
+                                                          : end - begin));
+        if (canonicalChord(part).empty()) return false;
+        found = true;
+        if (end == std::string::npos) break;
+        begin = end + 1;
+    }
+    return found;
+}
+
+// Vero quando ogni token del testo è un accordo: in quel caso la riga va
+// considerata accordo (es. "Cmaj7" o "C / G"), non testo cantato.
+bool isChordText(const std::string& value) {
+    bool found = false;
+    std::size_t pos = 0;
+    while (pos < value.size()) {
+        while (pos < value.size() &&
+               (std::ispunct(static_cast<unsigned char>(value[pos])) ||
+                std::isspace(static_cast<unsigned char>(value[pos])))) ++pos;
+        if (pos >= value.size()) break;
+        const std::size_t begin = pos;
+        while (pos < value.size() && !std::isspace(static_cast<unsigned char>(value[pos]))) ++pos;
+        if (canonicalChord(value.substr(begin, pos - begin)).empty()) return false;
+        found = true;
+    }
+    return found;
+}
+
 std::vector<std::string> parsedChords(const std::vector<MidiMetaText>& texts,
                                       long long start, long long end) {
     std::vector<std::string> result;
     for (const MidiMetaText& text : texts) {
         if (text.tick < start || text.tick >= end) continue;
+        const std::string line = sanitize(text.text);
+        if (isSlashChordText(line)) {
+            if (!line.empty() && (result.empty() || result.back() != line)) result.push_back(line);
+            continue;
+        }
         std::size_t pos = 0;
         while (pos < text.text.size()) {
             while (pos < text.text.size() &&
@@ -395,17 +435,27 @@ void fillSectionDetails(const ParsedMidi& midi, MidiSectionInfo* section) {
     std::set<std::string> seenTexts;
     if (midi.karaoke) {
         const std::string lyrics = karaokeLyrics(midi, section->startTick, section->endTick);
-        if (!lyrics.empty()) section->texts.push_back("Voce (karaoke): " + lyrics);
+        if (!lyrics.empty()) section->texts.push_back(lyrics);
     }
+    // I prefissi eventualmente presenti nel MIDI non devono finire nello
+    // spartito: restano solo le parole della canzone.
+    static const std::vector<std::string> prefixes = {"voce:", "traccia:", "testo:", "accordi:"};
     for (const MidiMetaText& text : midi.texts) {
         if (text.tick < section->startTick || text.tick >= section->endTick) continue;
         if (midi.karaoke && isLyricMeta(midi, text)) continue;
-        const std::string line = sanitize(text.text);
+        std::string line = sanitize(text.text);
         if (line.empty() || text.type == 6 || text.type == 7) continue;
-        std::string prefixed = text.type == 3 ? "Traccia: " + line
-                               : text.type == 5 ? "Voce: " + line
-                                                : line;
-        if (seenTexts.insert(prefixed).second) section->texts.push_back(prefixed);
+        if (looksLikeSection(text.text)) continue;
+        if (isChordText(line)) continue;  // gli accordi hanno una riga dedicata
+        const std::string lowered = lower(line);
+        for (const std::string& prefix : prefixes) {
+            if (lowered.compare(0, prefix.size(), prefix) == 0) {
+                line = trim(line.substr(prefix.size()));
+                break;
+            }
+        }
+        if (line.empty()) continue;
+        if (seenTexts.insert(line).second) section->texts.push_back(line);
     }
     section->chords = parsedChords(midi.texts, section->startTick, section->endTick);
     if (section->chords.empty()) {
@@ -502,57 +552,22 @@ void fillScenes(const ParsedMidi& midi, const std::vector<MidiSectionInfo>& sect
     result->sceneCount = count;
 }
 
-void buildScore(const ParsedMidi& midi, const std::vector<MidiSectionInfo>& sections,
-                MidiImportResult* result) {
+// Il TXT generato contiene solo testi e accordi della canzone: nessuna
+// intestazione di sezione, analisi, programma o riga vuota di riempimento.
+// Ogni accordo precede la riga di testo corrispondente.
+void buildScore(const std::vector<MidiSectionInfo>& sections, MidiImportResult* result) {
     std::string score;
-    int lines = 0;
     const auto add = [&](const std::string& value) {
-        score += capLine(sanitize(value), result->charsPerLine) + "\n";
-        ++lines;
-    };
-    const auto barOf = [&](long long tick) {
-        return 1 + tick / std::max<long long>(1, midi.ticksPerQuarter * 4);
+        const std::string line = capLine(sanitize(value), result->charsPerLine);
+        if (!line.empty()) score += line + "\n";
     };
 
-    for (std::size_t i = 0; i < sections.size(); ++i) {
-        const MidiSectionInfo& section = sections[i];
-        const int before = lines;
-        add("=== Scena " + std::to_string(i + 1) + " - " + section.name +
-            " (bb. " + std::to_string(barOf(section.startTick)) + "-" +
-            std::to_string(barOf(section.endTick)) + ") ===");
-        if (i == 0) {
-            add("Titolo: " + (midi.title.empty() ? "(senza titolo)" : midi.title));
-            add("Analisi automatica da MIDI: testi, accordi e struttura del brano.");
-            if (midi.karaoke)
-                add("Testi karaoke rilevati: le parole dei meta event vengono unite in frasi leggibili.");
+    for (const MidiSectionInfo& section : sections) {
+        const std::size_t rows = std::max(section.chords.size(), section.texts.size());
+        for (std::size_t i = 0; i < rows; ++i) {
+            if (i < section.chords.size()) add(section.chords[i]);
+            if (i < section.texts.size()) add(section.texts[i]);
         }
-        add("Testo: " + (section.texts.empty() ? std::string("(nessun testo nel MIDI)")
-                                               : join(section.texts, " | ", 6)));
-        add("Accordi: " + (section.chords.empty() ? std::string("(non rilevati)")
-                                                  : join(section.chords, " | ", 6)));
-
-        std::vector<std::string> programs;
-        for (int channel = 0; channel < kTracks; ++channel) {
-            const TrackSettings& track = result->scenes[i].tracks[static_cast<std::size_t>(channel)];
-            if (!track.enabled) continue;
-            programs.push_back("ch" + std::to_string(channel + 1) + "=" +
-                               std::to_string(track.program));
-        }
-        add("Programmi GM: " + (programs.empty() ? std::string("(nessun canale attivo)")
-                                                 : join(programs, " ", 12)));
-
-        std::set<int> pitches;
-        for (const MidiNote& note : midi.notes) {
-            if (noteOverlaps(note, section.startTick, section.endTick))
-                pitches.insert(note.note % 12);
-        }
-        static const char* names[12] = {"C", "C#", "D", "D#", "E", "F",
-                                        "F#", "G", "G#", "A", "A#", "B"};
-        std::vector<std::string> noteNames;
-        for (int pitchClass : pitches) noteNames.push_back(names[pitchClass]);
-        add("Note: " + (noteNames.empty() ? std::string("(nessuna nota)")
-                                          : join(noteNames, " ", 12)));
-        while (lines - before < result->linesPerPage) add(std::string());
     }
     result->scoreText = score;
 }
@@ -575,7 +590,7 @@ bool importMidiFile(const std::string& path, int maxScenes, MidiImportResult* ou
     for (MidiSectionInfo& section : sections) fillSectionDetails(midi, &section);
     result.sections = sections;
     fillScenes(midi, sections, &result);
-    buildScore(midi, sections, &result);
+    buildScore(sections, &result);
     *out = result;
     if (error) error->clear();
     return true;
