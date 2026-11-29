@@ -4,6 +4,8 @@ Expander GM multitimbrico a 16 tracce per Windows 7 SP1 e successivi, pensato pe
 
 Versione inglese: [README_EN.md](README_EN.md).
 
+Concetto Andrea Mezzatesta , camezzatesta@gmail.com
+
 ## Download
 
 - **Versione 64 bit** — [SoundfontMidiPerformer.exe](https://github.com/capitantorello/SoundfontMidiPerformer/raw/main/dist/SoundfontMidiPerformer.exe) (circa 362 MB)
@@ -27,6 +29,7 @@ Per lo scenario del tastierista dal vivo con master keyboard, PC anche economico
 - Trasposizione a semitoni globale (**Impostazioni → Trasposizione globale**) e per singola traccia (colonna **TRS**): si sommano, intervallo −24..+24 ciascuna. Lo split e i binding NOTE restano sulla nota grezza in ingresso; i `Note Off` rilasciano sempre la nota effettivamente suonata.
 - Per ogni traccia si può abilitare separatamente la ricezione di **sustain (CC 64)**, **modulazione (CC 1)** e **pitch bend**: le opzioni sono le colonne **SUS**, **MOD** e **PB** della griglia **Tracce** e sono attive di default. Disabilitandone una, il canale GM viene riportato a riposo (sustain/modulazione a 0, bend centrato).
 - 32 scene per ogni registrazione con effetti globali per scena. Le vecchie configurazioni a 10 scene vengono ampliate automaticamente: le scene 11–32 partono dai valori predefiniti.
+- **Brano → Crea brano da midi file**: da un file MIDI SMF e da un numero massimo di scene (1–32) crea una nuova registrazione con spartito TXT generato (testi e accordi dal MIDI, accordi calcolati dagli eventi se mancanti) e scene costruite dalla struttura del brano: marker espliciti se presenti, altrimenti euristiche su cambi di accordo, densità, silenzi e program change. Le sezioni eccedenti vengono fuse in ordine fino al limite richiesto; il MIDI non viene riprodotto in sequenza, l'app resta un expander.
 - Spartito PDF, TXT o immagine associato al brano, con cambio pagina MIDI/tasto, zoom e finestra staccabile/schermo intero.
 - Playlist configurabili con navigazione, ciclicità, doppio clic per scegliere un brano e riordino dei brani con i pulsanti **▲**/**▼** della sidebar.
 - Binding configurabili per CC, note, program change e tasti fisici, con MIDI learn e rilevamento conflitti.

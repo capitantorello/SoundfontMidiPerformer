@@ -43,6 +43,10 @@ set(SINT_CORE_SOURCES
     src/core/Library.h
     src/core/Pack.cpp
     src/core/Pack.h
+    src/core/MidiFile.cpp
+    src/core/MidiFile.h
+    src/core/MidiImport.cpp
+    src/core/MidiImport.h
 )
 
 set(SINT_AUDIO_SOURCES

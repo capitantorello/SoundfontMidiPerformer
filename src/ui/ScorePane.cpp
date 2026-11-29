@@ -12,6 +12,21 @@
 #include <algorithm>
 
 namespace sint {
+namespace {
+
+// Gli spartiti generati dal MIDI hanno una pagina per scena: le loro metriche
+// prendono precedenza sulle preferenze generali del visualizzatore TXT.
+int textLinesPerPage(const ScoreRef& score, const UiSettings& ui) {
+    return score.linesPerPage > 0 ? std::max(5, score.linesPerPage)
+                                  : std::max(5, ui.linesPerPage);
+}
+
+int textCharsPerLine(const ScoreRef& score, const UiSettings& ui) {
+    return score.charsPerLine > 0 ? std::max(20, score.charsPerLine)
+                                  : std::max(20, ui.charsPerLine);
+}
+
+}  // namespace
 
 ScorePane::ScorePane(QWidget* parent) : QWidget(parent), pdf_(this) {
     auto* toolbar = new QHBoxLayout();
@@ -126,7 +141,7 @@ void ScorePane::setScore(const ScoreRef& score, const UiSettings& ui) {
         }
         QTextStream in(&f);
         in.setCodec("UTF-8");
-        const int maxChars = std::max(20, ui.charsPerLine);
+        const int maxChars = textCharsPerLine(score, ui);
         while (!in.atEnd()) {
             QString line = in.readLine();
             while (line.size() > maxChars) {
@@ -136,7 +151,7 @@ void ScorePane::setScore(const ScoreRef& score, const UiSettings& ui) {
             textLines_.append(line);
         }
         f.close();
-        const int perPage = std::max(5, ui.linesPerPage);
+        const int perPage = textLinesPerPage(score, ui);
         pageCount_ = std::max(1, (textLines_.size() + perPage - 1) / perPage);
         hasScore_ = true;
     }
@@ -196,7 +211,7 @@ void ScorePane::renderPdf() {
 }
 
 void ScorePane::renderText() {
-    const int perPage = std::max(5, ui_.linesPerPage);
+    const int perPage = textLinesPerPage(score_, ui_);
     const int start = (page_ - 1) * perPage;
     QStringList chunk;
     for (int i = 0; i < perPage && start + i < textLines_.size(); ++i)

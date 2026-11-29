@@ -1,3 +1,4 @@
+#include <QByteArray>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -8,12 +9,15 @@
 #include <QString>
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdlib>
 #include <iostream>
 #include <string>
 #include <vector>
 
 #include "core/Library.h"
+#include "core/MidiFile.h"
+#include "core/MidiImport.h"
 #include "core/Pack.h"
 #include "core/Types.h"
 #include "core/Zip.h"
@@ -272,6 +276,160 @@ void testSceneMigration() {
     check(!hasFixedBinding("Scena 25", 64), "CC 64 non aggregato a una scena");
 }
 
+using Bytes = std::vector<std::uint8_t>;
+
+void pushU16(Bytes& bytes, std::uint16_t value) {
+    bytes.push_back(static_cast<std::uint8_t>(value >> 8));
+    bytes.push_back(static_cast<std::uint8_t>(value & 0xFF));
+}
+
+void pushU32(Bytes& bytes, std::uint32_t value) {
+    bytes.push_back(static_cast<std::uint8_t>(value >> 24));
+    bytes.push_back(static_cast<std::uint8_t>(value >> 16));
+    bytes.push_back(static_cast<std::uint8_t>(value >> 8));
+    bytes.push_back(static_cast<std::uint8_t>(value & 0xFF));
+}
+
+void pushVarLen(Bytes& bytes, long long value) {
+    std::uint32_t v = static_cast<std::uint32_t>(value);
+    Bytes encoded{static_cast<std::uint8_t>(v & 0x7F)};
+    v >>= 7;
+    while (v > 0) {
+        encoded.insert(encoded.begin(), static_cast<std::uint8_t>((v & 0x7F) | 0x80));
+        v >>= 7;
+    }
+    bytes.insert(bytes.end(), encoded.begin(), encoded.end());
+}
+
+void pushEvent(Bytes& bytes, long long delta, const Bytes& payload) {
+    pushVarLen(bytes, delta);
+    bytes.insert(bytes.end(), payload.begin(), payload.end());
+}
+
+void pushMeta(Bytes& bytes, long long delta, std::uint8_t type, const std::string& text) {
+    Bytes payload{0xFF, type};
+    pushVarLen(payload, static_cast<long long>(text.size()));
+    payload.insert(payload.end(), text.begin(), text.end());
+    pushEvent(bytes, delta, payload);
+}
+
+void pushTrack(Bytes& midi, const Bytes& track) {
+    midi.insert(midi.end(), {'M', 'T', 'r', 'k'});
+    pushU32(midi, static_cast<std::uint32_t>(track.size()));
+    midi.insert(midi.end(), track.begin(), track.end());
+}
+
+std::string makeTestMidi(const QString& path, bool withMarkers = true) {
+    Bytes track0;
+    pushMeta(track0, 0, 0x03, "Titolo di prova");
+    if (withMarkers) pushMeta(track0, 0, 0x01, "Cmaj7");
+    if (withMarkers) {
+        pushMeta(track0, 0, 0x06, "Intro");
+        pushMeta(track0, 3840, 0x06, "Strofa 1");
+        pushMeta(track0, 3840, 0x06, "Ritornello");
+    }
+    pushEvent(track0, 1920, {0xFF, 0x2F, 0x00});
+
+    Bytes track1;
+    pushEvent(track1, 0, {0xC0, 0x00});       // programma GM 1
+    pushEvent(track1, 0, {0xB0, 0x07, 100});  // volume
+    pushEvent(track1, 0, {0x90, 60, 100});
+    pushEvent(track1, 0, {64, 100});          // running status
+    pushEvent(track1, 0, {67, 100});
+    pushEvent(track1, 1920, {0x80, 60, 0});
+    pushEvent(track1, 0, {0x90, 64, 0});      // Note On vel=0 diventa Note Off
+    pushEvent(track1, 0, {67, 0});            // ancora running status
+    pushEvent(track1, 1920, {0xC0, 0x04});    // programma GM 5
+    pushEvent(track1, 0, {0x90, 57, 100});
+    pushEvent(track1, 0, {60, 100});
+    pushEvent(track1, 0, {64, 100});
+    pushEvent(track1, 1920, {0x80, 57, 0});
+    pushEvent(track1, 0, {0x80, 60, 0});
+    pushEvent(track1, 0, {0x80, 64, 0});
+    pushEvent(track1, 1920, {0xC0, 0x09});    // programma GM 10
+    pushEvent(track1, 0, {0x90, 60, 110});
+    pushEvent(track1, 0, {64, 110});
+    pushEvent(track1, 0, {67, 110});
+    pushEvent(track1, 1920, {0x80, 60, 0});
+    pushEvent(track1, 0, {0x80, 64, 0});
+    pushEvent(track1, 0, {0x80, 67, 0});
+    pushEvent(track1, 0, {0xFF, 0x2F, 0x00});
+
+    Bytes midi{'M', 'T', 'h', 'd'};
+    pushU32(midi, 6);
+    pushU16(midi, 1);
+    pushU16(midi, 2);
+    pushU16(midi, 480);
+    pushTrack(midi, track0);
+    pushTrack(midi, track1);
+
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) return "impossibile scrivere MIDI di test";
+    const QByteArray bytes(reinterpret_cast<const char*>(midi.data()),
+                           static_cast<int>(midi.size()));
+    if (file.write(bytes) != bytes.size()) return "scrittura MIDI incompleta";
+    return std::string();
+}
+
+void testMidiImport(QTemporaryDir& dir) {
+    const QString path = QDir(dir.path()).filePath("brano.mid");
+    const std::string writeError = makeTestMidi(path);
+    check(writeError.empty(), "creazione MIDI di test: " + writeError);
+
+    ParsedMidi parsed;
+    std::string error;
+    check(parseMidiFile(path.toStdString(), &parsed, &error), "parser SMF: " + error);
+    check(parsed.notes.size() == 9, "note parse dal MIDI");
+    check(parsed.title == "Titolo di prova", "titolo dal MIDI");
+    check(parsed.lastTick == 9600, "tick finale del MIDI");
+
+    MidiImportResult result;
+    check(importMidiFile(path.toStdString(), 3, &result, &error), "import MIDI: " + error);
+    check(result.sceneCount == 3 && result.sections.size() == 3, "sezioni rilevate da marker");
+    check(result.sections[0].name == "Intro", "nome sezione Intro");
+    check(!result.sections[0].chords.empty() && result.sections[0].chords[0] == "Cmaj7",
+          "accordo letto dal testo MIDI");
+    check(result.scenes[0].tracks[0].enabled && result.scenes[0].tracks[0].program == 1,
+          "programma GM della prima scena");
+    check(result.scenes[1].tracks[0].program == 5, "programma GM della seconda scena");
+    check(result.scenes[2].page == 3, "pagina spartito della terza scena");
+    check(std::count(result.scoreText.begin(), result.scoreText.end(), '\n') == 3 * 32,
+          "una pagina TXT per scena");
+    check(result.scoreText.find("Cmaj7") != std::string::npos, "accordo nello spartito generato");
+    check(result.scoreText.find("Scena 3") != std::string::npos, "intestazioni scena nello spartito");
+    check(result.scenes[31].name.find("non usata") != std::string::npos,
+          "scene oltre il limite disabilitate");
+
+    MidiImportResult merged;
+    check(importMidiFile(path.toStdString(), 2, &merged, &error), "import MIDI con fusione: " + error);
+    check(merged.sections.size() == 2 && merged.sceneCount == 2, "fusione fino al limite");
+    check(merged.sections[1].name.find("/") != std::string::npos,
+          "nomi conservati durante la fusione");
+
+    const QString heuristicPath = QDir(dir.path()).filePath("brano_senza_marker.mid");
+    const std::string heuristicWriteError = makeTestMidi(heuristicPath, false);
+    check(heuristicWriteError.empty(), "creazione MIDI senza marker: " + heuristicWriteError);
+    MidiImportResult heuristic;
+    check(importMidiFile(heuristicPath.toStdString(), 3, &heuristic, &error),
+          "import MIDI senza marker: " + error);
+    check(heuristic.sections.size() == 3 && heuristic.sceneCount == 3,
+          "sezioni dedotte dalle euristiche");
+    check(heuristic.sections[0].name.find("Sezione") != std::string::npos,
+          "etichetta sezione generata senza marker");
+    check(!heuristic.sections[0].chords.empty() && heuristic.sections[0].chords[0] == "C",
+          "accordo calcolato dalle note del MIDI");
+
+    Registration reg;
+    check(createRegistrationFromMidi(path.toStdString(), 3, &reg, &error),
+          "creazione registrazione da MIDI: " + error);
+    check(reg.score.has_value() && reg.score->kind == "TXT", "spartito TXT generato");
+    check(reg.score->linesPerPage == 32 && reg.score->charsPerLine == 100,
+          "metriche pagina spartito generato");
+    check(reg.score->sha256.size() == 64, "checksum spartito generato");
+    check(QFile::exists(QString::fromStdString(reg.score->path)), "file spartito generato su disco");
+    check(reg.name == "Titolo di prova", "nome brano dal titolo MIDI");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -281,11 +439,14 @@ int main(int argc, char** argv) {
         std::cerr << "Impossibile creare directory temporanea" << std::endl;
         return 2;
     }
+    // Il percorso dati dell'app è condiviso: i test lo confinano nella dir temporanea.
+    qputenv("APPDATA", dir.path().toUtf8());
     testTypes();
     testJsonRoundTrip();
     testSceneMigration();
     testZip(dir);
     testPack(dir);
+    testMidiImport(dir);
     if (failures == 0) std::cout << "Tutti i test del core sono passati." << std::endl;
     return failures == 0 ? 0 : 1;
 }
