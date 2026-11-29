@@ -22,6 +22,7 @@
 #include <algorithm>
 
 #include "../core/Library.h"
+#include "../core/MidiImport.h"
 #include "../core/Pack.h"
 #include "../core/Zip.h"
 
@@ -121,6 +122,8 @@ void MainWindow::buildUi() {
     auto* regMenu = menuBar()->addMenu(QStringLiteral("&Brano"));
     connect(regMenu->addAction(QStringLiteral("&Nuova")), &QAction::triggered,
             this, &MainWindow::onNewRegistration);
+    connect(regMenu->addAction(QStringLiteral("Crea brano da midi file")), &QAction::triggered,
+            this, &MainWindow::onNewRegistrationFromMidi);
     connect(regMenu->addAction(QStringLiteral("&Duplica")), &QAction::triggered,
             this, &MainWindow::onDuplicateRegistration);
     connect(regMenu->addAction(QStringLiteral("&Rinomina")), &QAction::triggered,
@@ -798,6 +801,47 @@ void MainWindow::onNewRegistration() {
     refreshAll();
     applySceneToEngine();
     scheduleSave();
+}
+
+void MainWindow::onNewRegistrationFromMidi() {
+    const QString path = QFileDialog::getOpenFileName(
+        this, QStringLiteral("Crea brano da midi file"), QString(),
+        QStringLiteral("File MIDI (*.mid *.midi *.smf);;Tutti i file (*.*)"));
+    if (path.isEmpty()) return;
+
+    bool ok = false;
+    const int maxScenes = QInputDialog::getInt(
+        this, QStringLiteral("Crea brano da midi file"),
+        QStringLiteral("Numero massimo di scene da generare (1-%1):").arg(kScenes),
+        8, 1, kScenes, 1, &ok);
+    if (!ok) return;
+
+    Registration reg;
+    std::string error;
+    if (!createRegistrationFromMidi(path.toStdString(), maxScenes, &reg, &error)) {
+        QMessageBox::warning(this, QStringLiteral("Crea brano da midi file"),
+                             QString::fromStdString(error));
+        return;
+    }
+
+    settings_.registrations.push_back(reg);
+    settings_.activeRegistrationIndex = static_cast<int>(settings_.registrations.size()) - 1;
+    settings_.activeScene = 1;
+    refreshAll();
+    applySceneToEngine();
+    scheduleSave();
+
+    QMessageBox::information(
+        this, QStringLiteral("Crea brano da midi file"),
+        QStringLiteral("Nuovo brano creato: %1\nScene generate: %2\nSpartito TXT: %3")
+            .arg(QString::fromStdString(reg.name))
+            .arg(reg.score ? QString::number(
+                                 static_cast<int>(std::count_if(
+                                     reg.scenes.begin(), reg.scenes.end(),
+                                     [](const Scene& s) { return !s.name.empty() &&
+                                         s.name.find("(non usata)") == std::string::npos; })))
+                           : QStringLiteral("0"))
+            .arg(reg.score ? QString::fromStdString(reg.score->path) : QStringLiteral("—")));
 }
 
 void MainWindow::onDuplicateRegistration() {

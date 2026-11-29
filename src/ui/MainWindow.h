@@ -45,6 +45,7 @@ private slots:
     void saveNow();
 
     void onNewRegistration();
+    void onNewRegistrationFromMidi();
     void onDuplicateRegistration();
     void onRenameRegistration();
     void onDeleteRegistration();

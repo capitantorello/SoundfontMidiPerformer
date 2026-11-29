@@ -1,0 +1,589 @@
+#include "MidiImport.h"
+
+#include <QByteArray>
+#include <QDir>
+#include <QFileInfo>
+#include <QSaveFile>
+#include <QString>
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstddef>
+#include <cstdlib>
+#include <limits>
+#include <map>
+#include <set>
+#include <utility>
+
+#include "Library.h"
+#include "MidiFile.h"
+#include "Zip.h"
+
+namespace sint {
+namespace {
+
+constexpr int kBlockLines = 32;
+
+std::string lower(std::string value) {
+    for (char& c : value) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return value;
+}
+
+std::string trim(const std::string& value) {
+    std::size_t begin = 0;
+    while (begin < value.size() &&
+           std::isspace(static_cast<unsigned char>(value[begin]))) ++begin;
+    std::size_t end = value.size();
+    while (end > begin && std::isspace(static_cast<unsigned char>(value[end - 1]))) --end;
+    return value.substr(begin, end - begin);
+}
+
+std::string sanitize(const std::string& value) {
+    std::string result;
+    for (unsigned char c : value) {
+        if (c == '\r' || c == '\n' || c == '\t') result.push_back(' ');
+        else result.push_back(static_cast<char>(c));
+    }
+    return trim(result);
+}
+
+std::string capLine(const std::string& value, int maxChars) {
+    const int limit = std::max(20, maxChars);
+    if (static_cast<int>(value.size()) <= limit) return value;
+    return value.substr(0, static_cast<std::size_t>(limit - 3)) + "...";
+}
+
+std::string join(const std::vector<std::string>& values, const std::string& separator,
+                 std::size_t maxItems) {
+    std::string result;
+    for (std::size_t i = 0; i < std::min(values.size(), maxItems); ++i) {
+        if (i > 0) result += separator;
+        result += values[i];
+    }
+    if (values.size() > maxItems) result += " ...";
+    return result;
+}
+
+bool containsAny(const std::string& value, const std::vector<std::string>& words) {
+    const std::string haystack = lower(value);
+    return std::any_of(words.begin(), words.end(), [&](const std::string& word) {
+        return haystack.find(word) != std::string::npos;
+    });
+}
+
+bool looksLikeSection(const std::string& text) {
+    static const std::vector<std::string> keywords = {
+        "intro", "verse", "strofa", "chorus", "refrain", "ritornello", "bridge",
+        "ponte", "solo", "outro", "finale", "interlude", "interludio", "ripresa",
+        "sezione", "section", "break", "drop", "coda", "tempo"};
+    return containsAny(text, keywords) && text.size() <= 80;
+}
+
+std::string classifySection(const std::string& text, int index) {
+    const std::string value = lower(text);
+    const auto has = [&](const std::vector<std::string>& words) { return containsAny(text, words); };
+    if (has({"intro", "introduzione"})) return "Intro";
+    if (has({"chorus", "refrain", "ritornello", "coro"})) return "Ritornello";
+    if (has({"bridge", "ponte"})) return "Bridge";
+    if (has({"outro", "finale", "coda"})) return "Finale";
+    if (has({"verse", "strofa"})) return "Strofa";
+    if (has({"solo"})) return "Solo";
+    if (has({"interlude", "interludio", "break", "drop"})) return "Interludio";
+    if (!value.empty() && value.size() <= 48 && !looksLikeSection(text)) return sanitize(text);
+    return "Sezione " + std::to_string(index);
+}
+
+std::string normalizedName(const std::string& name) {
+    std::string value = lower(sanitize(name));
+    while (!value.empty() && std::isdigit(static_cast<unsigned char>(value.back()))) value.pop_back();
+    value = trim(value);
+    while (!value.empty() && (value.back() == ' ' || value.back() == '-' || value.back() == '/'))
+        value.pop_back();
+    if (value.empty()) return "sezione";
+    if (containsAny(value, {"intro"})) return "intro";
+    if (containsAny(value, {"strofa", "verse"})) return "strofa";
+    if (containsAny(value, {"ritornello", "chorus", "refrain"})) return "ritornello";
+    if (containsAny(value, {"bridge", "ponte"})) return "bridge";
+    if (containsAny(value, {"finale", "outro", "coda"})) return "finale";
+    return value;
+}
+
+bool noteOverlaps(const MidiNote& note, long long start, long long end) {
+    return note.startTick < end && note.endTick >= start;
+}
+
+std::set<int> pitchClasses(const ParsedMidi& midi, long long start, long long end) {
+    std::set<int> result;
+    for (const MidiNote& note : midi.notes) {
+        if (noteOverlaps(note, start, end)) result.insert(note.note % 12);
+    }
+    return result;
+}
+
+std::vector<int> activePitchClasses(const ParsedMidi& midi, long long tick, long long window) {
+    std::map<int, int> histogram;
+    int lowest = 127;
+    for (const MidiNote& note : midi.notes) {
+        if (note.startTick > tick + window || note.endTick < tick - window) continue;
+        ++histogram[note.note % 12];
+        lowest = std::min(lowest, note.note % 12);
+    }
+    std::vector<int> result;
+    for (const auto& entry : histogram) result.push_back(entry.first);
+    if (lowest < 127 && std::find(result.begin(), result.end(), lowest) == result.end())
+        result.insert(result.begin(), lowest);
+    return result;
+}
+
+bool hasPc(const std::vector<int>& pcs, int root, int interval) {
+    return std::find(pcs.begin(), pcs.end(), (root + interval) % 12) != pcs.end();
+}
+
+std::string chordFromPcs(const std::vector<int>& pcs, int root) {
+    static const char* names[12] = {"C", "C#", "D", "D#", "E", "F",
+                                    "F#", "G", "G#", "A", "A#", "B"};
+    if (pcs.empty()) return std::string();
+    const bool minor = hasPc(pcs, root, 3) && !hasPc(pcs, root, 4);
+    const bool major = hasPc(pcs, root, 4) && !hasPc(pcs, root, 3);
+    const bool sus = !minor && !major && hasPc(pcs, root, 5);
+    std::string suffix;
+    if (minor) suffix = "m";
+    else if (major) suffix = "";
+    else if (sus) suffix = "sus4";
+    else if (hasPc(pcs, root, 3)) suffix = "m";
+    if (hasPc(pcs, root, 10)) suffix += minor ? "7" : "maj7";
+    else if (hasPc(pcs, root, 11)) suffix += minor ? "maj7" : "7";
+    else if (hasPc(pcs, root, 6) && !hasPc(pcs, root, 7)) suffix += "dim";
+    else if (hasPc(pcs, root, 8) && !hasPc(pcs, root, 7)) suffix += "aug";
+    return std::string(names[root % 12]) + suffix;
+}
+
+std::string computedChord(const ParsedMidi& midi, long long start, long long end) {
+    const long long window = std::max<long long>(1, midi.ticksPerQuarter / 2);
+    std::vector<std::string> chords;
+    const int samples = 4;
+    for (int i = 0; i < samples; ++i) {
+        const long long tick = start + (end - start) * i / samples;
+        const std::vector<int> pcs = activePitchClasses(midi, tick, window);
+        if (pcs.empty()) continue;
+        const int root = pcs.front();
+        const std::string chord = chordFromPcs(pcs, root);
+        if (!chord.empty() && (chords.empty() || chords.back() != chord)) chords.push_back(chord);
+    }
+    return join(chords, " - ", 6);
+}
+
+std::string canonicalChord(std::string token) {
+    if (token.size() < 2 || token.size() > 10) return std::string();
+    while (!token.empty() && std::ispunct(static_cast<unsigned char>(token.back()))) token.pop_back();
+    std::string root = token.substr(0, 1);
+    root[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(root[0])));
+    if (root != "C" && root != "D" && root != "E" && root != "F" &&
+        root != "G" && root != "A" && root != "B") return std::string();
+    std::size_t pos = 1;
+    if (token.size() > 1 && (token[1] == '#' || token[1] == 'b')) {
+        root += token[1] == '#' ? "#" : "b";
+        pos = 2;
+    }
+    const std::string rawSuffix = lower(token.substr(pos));
+    static const std::vector<std::pair<std::string, std::string>> suffixes = {
+        {"maj7", "maj7"}, {"m7", "m7"}, {"min7", "m7"}, {"minor7", "m7"},
+        {"dim", "dim"}, {"aug", "aug"}, {"sus4", "sus4"}, {"sus", "sus4"},
+        {"minor", "m"}, {"min", "m"}, {"m", "m"}, {"maj", ""}, {"major", ""},
+        {"7", "7"}, {"", ""}};
+    for (const auto& entry : suffixes) {
+        if (rawSuffix == entry.first) return root + entry.second;
+    }
+    return std::string();
+}
+
+std::vector<std::string> parsedChords(const std::vector<MidiMetaText>& texts,
+                                      long long start, long long end) {
+    std::vector<std::string> result;
+    for (const MidiMetaText& text : texts) {
+        if (text.tick < start || text.tick >= end) continue;
+        std::size_t pos = 0;
+        while (pos < text.text.size()) {
+            while (pos < text.text.size() &&
+                   (std::ispunct(static_cast<unsigned char>(text.text[pos])) ||
+                    std::isspace(static_cast<unsigned char>(text.text[pos])))) ++pos;
+            const std::size_t begin = pos;
+            while (pos < text.text.size() &&
+                   !std::isspace(static_cast<unsigned char>(text.text[pos]))) ++pos;
+            if (begin < pos) {
+                const std::string chord = canonicalChord(text.text.substr(begin, pos - begin));
+                if (!chord.empty() && (result.empty() || result.back() != chord))
+                    result.push_back(chord);
+            }
+        }
+    }
+    return result;
+}
+
+std::vector<long long> explicitBoundaries(const ParsedMidi& midi, long long lastTick) {
+    std::vector<long long> ticks;
+    const long long tolerance = std::max<long long>(1, midi.ticksPerQuarter / 4);
+    ticks.push_back(0);
+    for (const MidiMetaText& text : midi.texts) {
+        if (text.tick <= 0 || text.tick >= lastTick) continue;
+        const bool marker = text.type == 6 || text.type == 7 ||
+                            ((text.type == 1 || text.type == 5) && looksLikeSection(text.text));
+        if (!marker) continue;
+        if (std::none_of(ticks.begin(), ticks.end(), [&](long long value) {
+                return std::llabs(value - text.tick) <= tolerance;
+            }))
+            ticks.push_back(text.tick);
+    }
+    std::sort(ticks.begin(), ticks.end());
+    if (ticks.empty() || ticks.back() < lastTick - tolerance) ticks.push_back(lastTick);
+    else ticks.back() = lastTick;
+    return ticks;
+}
+
+std::vector<long long> heuristicBoundaries(const ParsedMidi& midi, long long lastTick) {
+    const long long bar = std::max<long long>(1, midi.ticksPerQuarter * 4);
+    // I brani brevi hanno meno di 8 battute: in quel caso la finestra di
+    // osservazione si riduce, altrimenti non verrebbe trovata alcuna sezione.
+    const long long totalBars = std::max<long long>(1, lastTick / bar);
+    const long long stepBars = std::max<long long>(1, std::min<long long>(8, totalBars / 2));
+    const long long step = bar * stepBars;
+    std::vector<std::pair<int, long long>> candidates;
+    for (long long tick = step; tick < lastTick - bar / 2; tick += step) {
+        const std::set<int> before = pitchClasses(midi, tick - bar * 2, tick);
+        const std::set<int> after = pitchClasses(midi, tick, tick + bar * 2);
+        int score = 0;
+        if (before != after) score += 2;
+        const int notesBefore = static_cast<int>(std::count_if(
+            midi.notes.begin(), midi.notes.end(),
+            [&](const MidiNote& n) { return noteOverlaps(n, tick - bar * 2, tick); }));
+        const int notesAfter = static_cast<int>(std::count_if(
+            midi.notes.begin(), midi.notes.end(),
+            [&](const MidiNote& n) { return noteOverlaps(n, tick, tick + bar * 2); }));
+        if (std::abs(notesBefore - notesAfter) > 2) score += 2;
+        const bool programChange = std::any_of(
+            midi.programs.begin(), midi.programs.end(), [&](const MidiProgramChange& p) {
+                return p.tick >= tick - bar && p.tick <= tick + bar;
+            });
+        if (programChange) score += 3;
+        const bool gap = std::none_of(midi.notes.begin(), midi.notes.end(),
+                                      [&](const MidiNote& n) {
+                                          return n.startTick < tick && n.endTick > tick;
+                                      });
+        if (gap) score += 1;
+        if (score >= 3) candidates.push_back({score, tick});
+    }
+    if (candidates.empty()) {
+        for (long long tick = step; tick < lastTick - bar / 2; tick += step)
+            candidates.push_back({1, tick});
+    }
+    std::sort(candidates.begin(), candidates.end(), [](const auto& a, const auto& b) {
+        if (a.first != b.first) return a.first > b.first;
+        return a.second < b.second;
+    });
+    std::vector<long long> chosen;
+    for (const auto& candidate : candidates) {
+        if (chosen.size() >= 12) break;
+        const long long minGap = bar * std::max<long long>(1, stepBars / 2);
+        if (std::all_of(chosen.begin(), chosen.end(), [&](long long value) {
+                return std::llabs(value - candidate.second) >= minGap;
+            }))
+            chosen.push_back(candidate.second);
+    }
+    std::vector<long long> ticks{0};
+    ticks.insert(ticks.end(), chosen.begin(), chosen.end());
+    ticks.push_back(lastTick);
+    std::sort(ticks.begin(), ticks.end());
+    ticks.erase(std::unique(ticks.begin(), ticks.end()), ticks.end());
+    return ticks;
+}
+
+std::vector<MidiSectionInfo> buildSections(const ParsedMidi& midi, int maxScenes) {
+    const long long lastTick = std::max<long long>(1, midi.lastTick);
+    std::vector<long long> boundaries = explicitBoundaries(midi, lastTick);
+    const bool hasExplicit = boundaries.size() > 2;
+    if (!hasExplicit) boundaries = heuristicBoundaries(midi, lastTick);
+
+    std::vector<MidiSectionInfo> sections;
+    for (std::size_t i = 0; i + 1 < boundaries.size(); ++i) {
+        MidiSectionInfo section;
+        section.startTick = boundaries[i];
+        section.endTick = std::max(boundaries[i] + 1, boundaries[i + 1]);
+        std::string label;
+        if (hasExplicit) {
+            for (const MidiMetaText& text : midi.texts) {
+                if (text.tick == boundaries[i] &&
+                    (text.type == 6 || text.type == 7 || looksLikeSection(text.text))) {
+                    label = text.text;
+                    break;
+                }
+            }
+        }
+        section.name = classifySection(label, static_cast<int>(i + 1));
+        sections.push_back(section);
+    }
+    if (sections.empty()) {
+        MidiSectionInfo whole;
+        whole.name = "Brano intero";
+        whole.endTick = lastTick;
+        sections.push_back(whole);
+    }
+
+    // La fusione è sempre tra sezioni adiacenti: si sacrificano prima quelle
+    // brevi e con etichetta equivalente, preservando l'ordine del brano.
+    while (static_cast<int>(sections.size()) > maxScenes) {
+        std::size_t best = 0;
+        double bestCost = std::numeric_limits<double>::max();
+        for (std::size_t i = 0; i + 1 < sections.size(); ++i) {
+            const MidiSectionInfo& a = sections[i];
+            const MidiSectionInfo& b = sections[i + 1];
+            double cost = static_cast<double>(b.endTick - b.startTick) / lastTick;
+            if (normalizedName(a.name) == normalizedName(b.name)) cost *= 0.1;
+            if (cost < bestCost) {
+                bestCost = cost;
+                best = i;
+            }
+        }
+        MidiSectionInfo merged = sections[best];
+        merged.endTick = sections[best + 1].endTick;
+        if (normalizedName(merged.name) != normalizedName(sections[best + 1].name))
+            merged.name = capLine(merged.name + " / " + sections[best + 1].name, 80);
+        sections[best] = merged;
+        sections.erase(sections.begin() + static_cast<std::ptrdiff_t>(best + 1));
+    }
+    return sections;
+}
+
+void fillSectionDetails(const ParsedMidi& midi, MidiSectionInfo* section) {
+    std::set<std::string> seenTexts;
+    for (const MidiMetaText& text : midi.texts) {
+        if (text.tick < section->startTick || text.tick >= section->endTick) continue;
+        const std::string line = sanitize(text.text);
+        if (line.empty() || text.type == 6 || text.type == 7) continue;
+        std::string prefixed = text.type == 3 ? "Traccia: " + line
+                               : text.type == 5 ? "Voce: " + line
+                                                : line;
+        if (seenTexts.insert(prefixed).second) section->texts.push_back(prefixed);
+    }
+    section->chords = parsedChords(midi.texts, section->startTick, section->endTick);
+    if (section->chords.empty()) {
+        const std::string computed = computedChord(midi, section->startTick, section->endTick);
+        if (!computed.empty()) section->chords.push_back(computed);
+    }
+}
+
+int lastControl(const ParsedMidi& midi, int channel, int cc, long long startTick,
+                long long endTick, int fallback) {
+    int result = fallback;
+    for (const MidiControlChange& control : midi.controls) {
+        if (control.channel == channel && control.cc == cc &&
+            control.tick >= startTick && control.tick < endTick)
+            result = control.value;
+    }
+    return result;
+}
+
+int lastProgram(const ParsedMidi& midi, int channel, long long startTick, long long endTick,
+                int fallback) {
+    int result = fallback;
+    for (const MidiProgramChange& program : midi.programs) {
+        if (program.channel == channel && program.tick >= startTick && program.tick < endTick)
+            result = program.program;
+    }
+    return result;
+}
+
+void fillScenes(const ParsedMidi& midi, const std::vector<MidiSectionInfo>& sections,
+                MidiImportResult* result) {
+    const AppSettings defaults = defaultSettings();
+    const Scene base = defaults.registrations.front().scenes.front();
+
+    for (std::size_t i = 0; i < sections.size() && i < result->scenes.size(); ++i) {
+        const MidiSectionInfo& section = sections[i];
+        Scene scene = base;
+        scene.index = static_cast<int>(i) + 1;
+        scene.name = section.name;
+        scene.page = static_cast<int>(i) + 1;
+
+        std::vector<bool> active(kTracks, false);
+        for (const MidiNote& note : midi.notes) {
+            if (noteOverlaps(note, section.startTick, section.endTick) &&
+                note.channel >= 0 && note.channel < kTracks)
+                active[static_cast<std::size_t>(note.channel)] = true;
+        }
+        for (const MidiProgramChange& program : midi.programs) {
+            if (program.tick >= section.startTick && program.tick < section.endTick &&
+                program.channel >= 0 && program.channel < kTracks)
+                active[static_cast<std::size_t>(program.channel)] = true;
+        }
+        for (const MidiControlChange& control : midi.controls) {
+            if (control.tick >= section.startTick && control.tick < section.endTick &&
+                control.channel >= 0 && control.channel < kTracks)
+                active[static_cast<std::size_t>(control.channel)] = true;
+        }
+
+        for (int channel = 0; channel < kTracks; ++channel) {
+            TrackSettings track = base.tracks[static_cast<std::size_t>(channel)];
+            track.receiveChannel = channel + 1;
+            track.enabled = active[static_cast<std::size_t>(channel)];
+            if (track.enabled) {
+                track.program = clampInt(
+                    lastProgram(midi, channel, section.startTick, section.endTick, 0) + 1, 1, 128);
+                track.bankMSB = clampInt(lastControl(midi, channel, 0, section.startTick,
+                                                     section.endTick, track.bankMSB), 0, 127);
+                track.bankLSB = clampInt(lastControl(midi, channel, 32, section.startTick,
+                                                     section.endTick, track.bankLSB), 0, 127);
+                track.volume = clampInt(lastControl(midi, channel, 7, section.startTick,
+                                                    section.endTick, track.volume), 0, 127);
+                track.pan = clampInt(lastControl(midi, channel, 10, section.startTick,
+                                                 section.endTick, 64) - 64, -63, 63);
+                track.expression = clampInt(lastControl(midi, channel, 11, section.startTick,
+                                                        section.endTick, track.expression), 0, 127);
+                track.reverbSend = clampInt(lastControl(midi, channel, 91, section.startTick,
+                                                        section.endTick, track.reverbSend), 0, 127);
+                track.chorusSend = clampInt(lastControl(midi, channel, 93, section.startTick,
+                                                        section.endTick, track.chorusSend), 0, 127);
+            }
+            scene.tracks[static_cast<std::size_t>(channel)] = track;
+        }
+        result->scenes[static_cast<std::size_t>(i)] = scene;
+    }
+
+    const int count = static_cast<int>(sections.size());
+    for (int i = count; i < kScenes; ++i) {
+        Scene unused = base;
+        unused.index = i + 1;
+        unused.name = "Scena " + std::to_string(i + 1) + " (non usata)";
+        unused.page = std::max(1, count);
+        for (int channel = 0; channel < kTracks; ++channel)
+            unused.tracks[static_cast<std::size_t>(channel)].enabled = false;
+        result->scenes[static_cast<std::size_t>(i)] = unused;
+    }
+    result->sceneCount = count;
+}
+
+void buildScore(const ParsedMidi& midi, const std::vector<MidiSectionInfo>& sections,
+                MidiImportResult* result) {
+    std::string score;
+    int lines = 0;
+    const auto add = [&](const std::string& value) {
+        score += capLine(sanitize(value), result->charsPerLine) + "\n";
+        ++lines;
+    };
+    const auto barOf = [&](long long tick) {
+        return 1 + tick / std::max<long long>(1, midi.ticksPerQuarter * 4);
+    };
+
+    for (std::size_t i = 0; i < sections.size(); ++i) {
+        const MidiSectionInfo& section = sections[i];
+        const int before = lines;
+        add("=== Scena " + std::to_string(i + 1) + " - " + section.name +
+            " (bb. " + std::to_string(barOf(section.startTick)) + "-" +
+            std::to_string(barOf(section.endTick)) + ") ===");
+        if (i == 0) {
+            add("Titolo: " + (midi.title.empty() ? "(senza titolo)" : midi.title));
+            add("Analisi automatica da MIDI: testi, accordi e struttura del brano.");
+        }
+        add("Testo: " + (section.texts.empty() ? std::string("(nessun testo nel MIDI)")
+                                               : join(section.texts, " | ", 6)));
+        add("Accordi: " + (section.chords.empty() ? std::string("(non rilevati)")
+                                                  : join(section.chords, " | ", 6)));
+
+        std::vector<std::string> programs;
+        for (int channel = 0; channel < kTracks; ++channel) {
+            const TrackSettings& track = result->scenes[i].tracks[static_cast<std::size_t>(channel)];
+            if (!track.enabled) continue;
+            programs.push_back("ch" + std::to_string(channel + 1) + "=" +
+                               std::to_string(track.program));
+        }
+        add("Programmi GM: " + (programs.empty() ? std::string("(nessun canale attivo)")
+                                                 : join(programs, " ", 12)));
+
+        std::set<int> pitches;
+        for (const MidiNote& note : midi.notes) {
+            if (noteOverlaps(note, section.startTick, section.endTick))
+                pitches.insert(note.note % 12);
+        }
+        static const char* names[12] = {"C", "C#", "D", "D#", "E", "F",
+                                        "F#", "G", "G#", "A", "A#", "B"};
+        std::vector<std::string> noteNames;
+        for (int pitchClass : pitches) noteNames.push_back(names[pitchClass]);
+        add("Note: " + (noteNames.empty() ? std::string("(nessuna nota)")
+                                          : join(noteNames, " ", 12)));
+        while (lines - before < result->linesPerPage) add(std::string());
+    }
+    result->scoreText = score;
+}
+
+}  // namespace
+
+bool importMidiFile(const std::string& path, int maxScenes, MidiImportResult* out,
+                    std::string* error) {
+    if (!out) {
+        if (error) *error = "destinazione import MIDI mancante";
+        return false;
+    }
+    ParsedMidi midi;
+    if (!parseMidiFile(path, &midi, error)) return false;
+
+    MidiImportResult result;
+    result.title = midi.title;
+    result.sceneCount = clampInt(maxScenes, 1, kScenes);
+    std::vector<MidiSectionInfo> sections = buildSections(midi, result.sceneCount);
+    for (MidiSectionInfo& section : sections) fillSectionDetails(midi, &section);
+    result.sections = sections;
+    fillScenes(midi, sections, &result);
+    buildScore(midi, sections, &result);
+    *out = result;
+    if (error) error->clear();
+    return true;
+}
+
+bool createRegistrationFromMidi(const std::string& path, int maxScenes, Registration* out,
+                                std::string* error) {
+    if (!out) {
+        if (error) *error = "destinazione registrazione mancante";
+        return false;
+    }
+    MidiImportResult result;
+    if (!importMidiFile(path, maxScenes, &result, error)) return false;
+
+    Registration reg;
+    reg.id = makeUuid();
+    reg.order = 0;
+    const QString sourceName = QFileInfo(QString::fromStdString(path)).completeBaseName();
+    reg.name = result.title.empty() ? sourceName.toStdString() : result.title;
+    if (reg.name.empty()) reg.name = "Brano da MIDI";
+    reg.scenes = result.scenes;
+
+    ScoreRef score;
+    score.scoreId = makeUuid();
+    score.kind = "TXT";
+    score.linesPerPage = result.linesPerPage;
+    score.charsPerLine = result.charsPerLine;
+    const QDir dir(dataDirectory());
+    const QString scoreDir = dir.filePath(QStringLiteral("imported/midi/scores"));
+    if (!QDir().mkpath(scoreDir)) {
+        if (error) *error = "Impossibile creare la cartella degli spartiti generati";
+        return false;
+    }
+    score.path = (scoreDir + QStringLiteral("/") +
+                  QString::fromStdString(score.scoreId) + QStringLiteral(".txt")).toStdString();
+    score.embeddedPath.clear();  // il .scenepack lo imposta in fase di export
+    const QByteArray bytes = QByteArray::fromStdString(result.scoreText);
+    score.sha256 = sha256Hex(reinterpret_cast<const std::uint8_t*>(bytes.constData()),
+                             static_cast<std::size_t>(bytes.size()));
+
+    QSaveFile file(QString::fromStdString(score.path));
+    file.setDirectWriteFallback(true);
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit()) {
+        if (error) *error = "Impossibile scrivere lo spartito generato: " + score.path;
+        return false;
+    }
+    reg.score = score;
+    *out = reg;
+    if (error) error->clear();
+    return true;
+}
+
+}  // namespace sint

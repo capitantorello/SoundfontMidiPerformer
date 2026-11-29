@@ -33,6 +33,7 @@ Il successo è misurabile con: latenza MIDI→audio entro la soglia definita in 
 | A8 | Spartito **integrato di default e staccabile** in finestra separata con toggle; la pagina è condivisa tra le due modalità. | Confermata dall'utente |
 | A9 | **Traspose**: globale (preferenza app) e per traccia (snapshot di scena), espressi in semitoni −24..+24 e sommati. Lo split filtra la nota MIDI in ingresso; i binding NOTE e il Note Tracker usano la nota grezza, mentre il synth riceve la nota trasposta (clamp 0..127). Le note già iniziate non vengono risintetizzate, ma vengono rilasciate sulla nota originariamente suonata. | Assunzione documentata |
 | A10 | **Filtri di controllo per traccia**: sustain = CC 64, modulazione = CC 1, pitch bend = messaggi `0xE0`. I tre flag sono true di default per retrocompatibilità; CC di reset (120/121/123) e gli altri controlli non vengono filtrati. Quando un flag passa da true a false, lo stato GM del canale viene riportato a riposo. | Assunzione documentata |
+| A11 | **Creazione da MIDI**: la voce `Crea brano da midi file` produce una Registrazione con spartito TXT e snapshot di scena; **non** trasforma l'app in un sequencer e non riproduce il file in sequenza. | Confermata dall'utente |
 
 ---
 
@@ -91,8 +92,10 @@ Ogni requisito è scritto in forma verificabile. "Deve" = obbligatorio per la pr
 - **F5.5** Deve essere possibile creare, rinominare, duplicare, cancellare e riordinare Registrazioni. La cancellazione deve richiedere conferma.
 - **F5.6** Il cambio Registrazione deve caricare la scena 1 e la pagina 1, salvo diversa configurazione della Registrazione ("ricorda ultima scena/pagina", default disattivato).
 - **F5.7** Tutte le modifiche devono essere persistite automaticamente (o con salvataggio esplicito, ma con indicazione di "modifiche non salvate").
+- **F5.8** La voce **Brano → Crea brano da midi file** deve richiedere un file MIDI SMF (format 0/1) e un numero massimo di scene 1–32, poi creare una nuova Registrazione senza toccare quelle esistenti. Ogni scena generata deve configurare i 16 canali GM a partire dai program change/control change del MIDI; i canali inattivi devono essere disabilitati e le scene oltre il numero di sezioni devono restare disabilitate.
+- **F5.9** Se il MIDI contiene più sezioni del limite richiesto, le sezioni **adiacenti** devono essere fuse mantenendo l'ordine; non è ammesso scartare le sezioni in eccesso né chiedere all'utente di sceglierle.
 
-**Accettazione:** creare 2 Registrazioni, impostare scene diverse (inclusa la 32), passare dall'una all'altra via MIDI: i timbri cambiano, nessuna nota resta bloccata, lo stato viene ritrovato al riavvio. Un `library.json` con sole 10 scene viene letto senza errori e le scene mancanti risultano disponibili con i valori predefiniti.
+**Accettazione:** creare 2 Registrazioni, impostare scene diverse (inclusa la 32), passare dall'una all'altra via MIDI: i timbri cambiano, nessuna nota resta bloccata, lo stato viene ritrovato al riavvio. Un `library.json` con sole 10 scene viene letto senza errori e le scene mancanti risultano disponibili con i valori predefiniti. Creare un brano da un MIDI con marker `Intro`, `Strofa`, `Ritornello` e limite 2: devono risultare 2 scene, la seconda con etichetta che conserva i due nomi uniti, e le scene 3–32 disabilitate.
 
 ### F6 — Spartiti associati e cambio pagina
 
@@ -102,8 +105,9 @@ Ogni requisito è scritto in forma verificabile. "Deve" = obbligatorio per la pr
 - **F6.4** Il visualizzatore deve mostrare numero pagina corrente/totale, zoom "adatta alla larghezza" e "100%", modalità a schermo intero e il toggle "stacca/riaccetta" verso finestra separata (dettagli in `docs/UI.md`).
 - **F6.5** Il caricamento del documento deve avvenire fuori dal thread audio; un file mancante/corrotto deve mostrare un placeholder di errore nello spartito **senza interrompere l'audio**.
 - **F6.6** Il cambio pagina via MIDI/tasto deve aggiornare la pagina visibile entro 100 ms e deve essere persistito nella scena corrente.
+- **F6.7** Lo spartito TXT generato da un MIDI usa 32 righe per pagina e 100 caratteri per riga, con una pagina per scena generata e metadati di pagina salvati in `ScoreRef`; il visualizzatore deve usare queste metriche invece delle preferenze TXT generali. I testi MIDI (type 1/3/5) e i marker (type 6/7) devono essere convertiti in righe leggibili; gli accordi devono essere rilevati dal testo quando presente e altrimenti calcolati dalle note simultanee.
 
-**Accettazione:** associare un PDF di 12 pagine, sfogliarlo fino alla fine con un CC MIDI; superare l'ultima pagina non produce errori; riavviando l'app la pagina 12 è ancora attiva per quella scena.
+**Accettazione:** associare un PDF di 12 pagine, sfogliarlo fino alla fine con un CC MIDI; superare l'ultima pagina non produce errori; riavviando l'app la pagina 12 è ancora attiva per quella scena. Generare un brano da MIDI con 3 sezioni: il TXT deve avere 96 righe e la scena 3 deve aprire la pagina 3.
 
 ### F7 — Binding MIDI e tasti fisici
 

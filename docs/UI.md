@@ -152,6 +152,14 @@ Gruppi disposti in verticale, con salvataggio automatico tranne "Applica" audio:
 2. scheda Spartito → `[Scegli file...]` → filtro `*.pdf;*.txt;*.jpg;*.jpeg;*.png`;
 3. validazione file → anteprima pagina 1 → salvataggio automatico.
 
+**Crea brano da midi file:**
+1. menu **Brano → Crea brano da midi file** → selettore `*.mid;*.midi;*.smf`;
+2. dialogo `Numero massimo di scene da generare (1-32)` (default 8);
+3. analisi SMF: marker/testo → sezioni; in assenza di marker, euristiche su accordi, densità, silenzi e program change; eventuali sezioni eccedenti vengono fuse in ordine;
+4. viene creata una nuova Registrazione selezionata, con spartito TXT (`32` righe/pagina, `100` caratteri/riga) e una pagina per scena; le scene disponibili mostrano i programmi GM dei canali attivi;
+5. conferma con nome brano, numero scene generate e percorso dello spartito; salvataggio automatico in `library.json`.
+6. il file MIDI **non** viene riprodotto: l'azione serve solo a costruire il brano per l'expander.
+
 **Errore dispositivo audio rimosso:**
 1. LED audio diventa rosso, banner non modale in cima all'area centrale;
 2. pulsante `[Riconfigura audio]` apre Impostazioni → Audio;
