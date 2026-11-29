@@ -383,14 +383,15 @@ void MainWindow::refreshSceneButtons() {
 }
 
 void MainWindow::refreshScore() {
-    const Registration* r = currentRegistration();
+    Registration* r = currentRegistration();
     if (!r || !r->score) {
         scorePane_->clearScore(QStringLiteral("Nessuno spartito associato — usa Brano > Associa spartito"));
         return;
     }
     scorePane_->setScore(*r->score, settings_.ui);
-    scorePane_->setPage(clampInt(r->scenes[clampInt(settings_.activeScene, 1, kScenes) - 1].page, 1,
-                                 std::max(1, scorePane_->pageCount())));
+    const int page = clampInt(r->currentPage, 1, std::max(1, scorePane_->pageCount()));
+    r->currentPage = page;
+    scorePane_->setPage(page);
 }
 
 void MainWindow::refreshTracks() {
@@ -437,6 +438,17 @@ void MainWindow::applySceneToEngine() {
     engine_.updateState(scene, settings_.bindings, settings_.globalTranspose);
 }
 
+void MainWindow::applyRegistrationViewPolicy() {
+    Registration* r = currentRegistration();
+    if (!r) return;
+    if (!r->rememberLastSceneAndPage) {
+        settings_.activeScene = 1;
+        r->currentPage = 1;
+    } else {
+        settings_.activeScene = clampInt(settings_.activeScene, 1, kScenes);
+    }
+}
+
 void MainWindow::setActiveScene(int scene, bool fromMidi) {
     const int next = clampInt(scene, 1, kScenes);
     if (next == settings_.activeScene && !fromMidi) return;
@@ -446,9 +458,6 @@ void MainWindow::setActiveScene(int scene, bool fromMidi) {
     updatingUi_ = true;
     refreshSceneButtons();
     refreshTracks();
-    if (currentRegistration() && currentRegistration()->score)
-        scorePane_->setPage(clampInt(currentRegistration()->scenes[next - 1].page, 1,
-                                     std::max(1, scorePane_->pageCount())));
     updatingUi_ = false;
     applySceneToEngine();
     scheduleSave();
@@ -543,10 +552,7 @@ void MainWindow::closeEvent(QCloseEvent* event) {
 void MainWindow::onRegistrationCombo(int index) {
     if (updatingUi_ || index < 0 || index >= static_cast<int>(settings_.registrations.size())) return;
     settings_.activeRegistrationIndex = index;
-    const Registration* r = currentRegistration();
-    if (r && r->rememberLastSceneAndPage) {
-        settings_.activeScene = clampInt(settings_.activeScene, 1, kScenes);
-    }
+    applyRegistrationViewPolicy();
     refreshSceneButtons();
     refreshTracks();
     refreshScore();
@@ -574,6 +580,7 @@ void MainWindow::onPlaylistItemDoubleClicked(QListWidgetItem* item) {
                                  [&](const Registration& r) { return r.id == id; });
     if (it == settings_.registrations.end()) return;
     settings_.activeRegistrationIndex = static_cast<int>(it - settings_.registrations.begin());
+    applyRegistrationViewPolicy();
     const int listIdx = playlistCombo_->currentIndex();
     const int row = playlistItems_->row(item);
     if (listIdx >= 0 && listIdx < static_cast<int>(settings_.playlists.size()) && row >= 0)
@@ -616,7 +623,7 @@ void MainWindow::onBindingsChanged(const std::vector<MidiBinding>& bindings) {
 void MainWindow::onPageChanged(int page) {
     Registration* r = currentRegistration();
     if (!r || updatingUi_) return;
-    r->scenes[clampInt(settings_.activeScene, 1, kScenes) - 1].page = page;
+    r->currentPage = page;
     scheduleSave();
 }
 
@@ -643,6 +650,7 @@ void MainWindow::moveRegistration(int delta) {
     if (count == 0) return;
     next = (next + count) % count;
     settings_.activeRegistrationIndex = next;
+    applyRegistrationViewPolicy();
     updatingUi_ = true;
     refreshRegistrationCombo();
     refreshSceneButtons();
@@ -911,6 +919,7 @@ void MainWindow::onAssignScore() {
     score.sha256 = sha256Hex(reinterpret_cast<const std::uint8_t*>(data.constData()),
                              static_cast<std::size_t>(data.size()));
     r->score = score;
+    r->currentPage = 1;
     refreshScore();
     scheduleSave();
 }
@@ -919,6 +928,7 @@ void MainWindow::onRemoveScore() {
     Registration* r = currentRegistration();
     if (!r || !r->score) return;
     r->score.reset();
+    r->currentPage = 1;
     refreshScore();
     scheduleSave();
 }

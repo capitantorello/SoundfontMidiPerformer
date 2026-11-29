@@ -30,7 +30,7 @@ Il successo è misurabile con: latenza MIDI→audio entro la soglia definita in 
 | A5 | UI in **italiano**, con etichette tecniche MIDI standard (CC, bank, program). | Assunzione documentata |
 | A6 | Configurazione e dati utente salvati in `%APPDATA%/SoundfontMidiPerformer/`, in JSON con numero di versione. Nessun dato segreto. | Assunzione documentata |
 | A7 | Risoluzione minima supportata **1024×600**; UI dettagliata in `docs/UI.md`. | Confermata dall'utente |
-| A8 | Spartito **integrato di default e staccabile** in finestra separata con toggle; la pagina è condivisa tra le due modalità. | Confermata dall'utente |
+| A8 | Spartito **integrato di default e staccabile** in finestra separata con toggle; la pagina è condivisa tra le due modalità ed è associata al **brano**, non alla scena. Il cambio scena non la modifica. | Confermata dall'utente |
 | A9 | **Traspose**: globale (preferenza app) e per traccia (snapshot di scena), espressi in semitoni −24..+24 e sommati. Lo split filtra la nota MIDI in ingresso; i binding NOTE e il Note Tracker usano la nota grezza, mentre il synth riceve la nota trasposta (clamp 0..127). Le note già iniziate non vengono risintetizzate, ma vengono rilasciate sulla nota originariamente suonata. | Assunzione documentata |
 | A10 | **Filtri di controllo per traccia**: sustain = CC 64, modulazione = CC 1, pitch bend = messaggi `0xE0`. I tre flag sono true di default per retrocompatibilità; CC di reset (120/121/123) e gli altri controlli non vengono filtrati. Quando un flag passa da true a false, lo stato GM del canale viene riportato a riposo. | Assunzione documentata |
 | A11 | **Creazione da MIDI**: la voce `Crea brano da midi file` produce una Registrazione con spartito TXT e snapshot di scena; **non** trasforma l'app in un sequencer e non riproduce il file in sequenza. | Confermata dall'utente |
@@ -88,16 +88,16 @@ Ogni requisito è scritto in forma verificabile. "Deve" = obbligatorio per la pr
 ### F5 — Registrazioni, 16 scene e camb-performance
 
 - **F5.1** Una **Registrazione** è un'unità di memoria nominata che contiene esattamente **16 scene** numerate 1–16. Le configurazioni pregresse con 10 scene vengono ampliate a 16 al caricamento, con le scene 11–16 inizializzate ai valori predefiniti; i dati delle prime 10 restano invariati. I file con 32 scene conservano le prime 16 e i binding delle scene 17–32 vengono eliminati in fase di normalizzazione.
-- **F5.2** Ogni scena deve memorizzare uno snapshot completo di: 16 configurazioni traccia (incluso il traspose per traccia), effetti globali, programmi/banchi, volumi/pan/send/split, e numero di pagina corrente dello spartito.
+- **F5.2** Ogni scena deve memorizzare uno snapshot completo di: 16 configurazioni traccia (incluso il traspose per traccia), effetti globali, programmi/banchi, volumi/pan/send/split. La pagina corrente dello spartito non fa parte della scena: è associata al brano.
 - **F5.3** Il cambio scena deve applicare lo snapshot in modo atomico: *all notes off* → applicazione stato → ripresa. Nessuna nota deve rimanere accesa dopo il cambio.
 - **F5.4** La scena attiva deve essere visibile in UI e selezionabile sia da UI sia tramite i binding MIDI/tasto (§ F7).
 - **F5.5** Deve essere possibile creare, rinominare, duplicare, cancellare e riordinare Registrazioni. La cancellazione deve richiedere conferma.
-- **F5.6** Il cambio Registrazione deve caricare la scena 1 e la pagina 1, salvo diversa configurazione della Registrazione ("ricorda ultima scena/pagina", default disattivato).
+- **F5.6** Il cambio Registrazione carica la pagina memorizzata per quel brano; se "ricorda ultima scena/pagina" è disattivato (default) scena e pagina tornano a 1, altrimenti vengono mantenute. Il cambio scena, da solo, non modifica mai la pagina.
 - **F5.7** Tutte le modifiche devono essere persistite automaticamente (o con salvataggio esplicito, ma con indicazione di "modifiche non salvate").
 - **F5.8** La voce **Brano → Crea brano da midi file** deve richiedere un file MIDI SMF (format 0/1/2) o Karaoke `.kar` e un numero massimo di scene 1–16, poi creare una nuova Registrazione senza toccare quelle esistenti. Ogni scena generata deve configurare i 16 canali GM a partire dai program change/control change del MIDI; i canali inattivi devono essere disabilitati e le scene oltre il numero di sezioni devono restare disabilitate.
 - **F5.9** Se il MIDI contiene più sezioni del limite richiesto, le sezioni **adiacenti** devono essere fuse mantenendo l'ordine; non è ammesso scartare le sezioni in eccesso né chiedere all'utente di sceglierle.
 
-**Accettazione:** creare 2 Registrazioni, impostare scene diverse (inclusa la 32), passare dall'una all'altra via MIDI: i timbri cambiano, nessuna nota resta bloccata, lo stato viene ritrovato al riavvio. Un `library.json` con sole 10 scene viene letto senza errori e le scene mancanti risultano disponibili con i valori predefiniti. Creare un brano da un MIDI con marker `Intro`, `Strofa`, `Ritornello` e limite 2: devono risultare 2 scene, la seconda con etichetta che conserva i due nomi uniti, e le scene 3–16 disabilitate.
+**Accettazione:** creare 2 Registrazioni, impostare scene diverse (inclusa la 16) e pagine diverse, passare dall'una all'altra via MIDI: i timbri e le pagine cambiano per brano, nessuna nota resta bloccata, lo stato viene ritrovato al riavvio. Cambiando sola scena, la pagina non si muove. Un `library.json` con sole 10 scene viene letto senza errori e le scene mancanti risultano disponibili con i valori predefiniti. Creare un brano da un MIDI con marker `Intro`, `Strofa`, `Ritornello` e limite 2: devono risultare 2 scene, la seconda con etichetta che conserva i due nomi uniti, e le scene 3–16 disabilitate.
 
 ### F6 — Spartiti associati e cambio pagina
 
@@ -106,10 +106,10 @@ Ogni requisito è scritto in forma verificabile. "Deve" = obbligatorio per la pr
 - **F6.3** Devono essere supportati i comandi: pagina successiva, precedente, prima, ultima, vai a pagina N. I valori fuori intervallo devono essere saturati a 1 o all'ultima pagina senza generare errori.
 - **F6.4** Il visualizzatore deve mostrare numero pagina corrente/totale, zoom "adatta alla larghezza" e "100%", modalità a schermo intero e il toggle "stacca/riaccetta" verso finestra separata (dettagli in `docs/UI.md`).
 - **F6.5** Il caricamento del documento deve avvenire fuori dal thread audio; un file mancante/corrotto deve mostrare un placeholder di errore nello spartito **senza interrompere l'audio**.
-- **F6.6** Il cambio pagina via MIDI/tasto deve aggiornare la pagina visibile entro 100 ms e deve essere persistito nella scena corrente.
-- **F6.7** Lo spartito TXT generato da un MIDI usa 32 righe per pagina e 100 caratteri per riga, con una pagina per scena generata e metadati di pagina salvati in `ScoreRef`; il visualizzatore deve usare queste metriche invece delle preferenze TXT generali. I testi MIDI (type 1/3/5) e i marker (type 6/7) devono essere convertiti in righe leggibili; nei file con testi karaoke (`.kar` o `.mid`) le parole dei meta event vengono unite in frasi, sostituendo i separatori `/`; gli accordi devono essere rilevati dal testo quando presente e altrimenti calcolati dalle note simultanee.
+- **F6.6** Il cambio pagina via MIDI/tasto deve aggiornare la pagina visibile entro 100 ms e deve essere persistito nella Registrazione corrente, indipendentemente dalla scena attiva.
+- **F6.7** Lo spartito TXT generato da un MIDI usa 32 righe per pagina e 100 caratteri per riga, con una pagina per sezione del brano e metadati di impaginazione salvati in `ScoreRef`; il visualizzatore deve usare queste metriche invece delle preferenze TXT generali. La pagina visibile iniziale è 1 e non dipende dalla scena. I testi MIDI (type 1/3/5) e i marker (type 6/7) devono essere convertiti in righe leggibili; nei file con testi karaoke (`.kar` o `.mid`) le parole dei meta event vengono unite in frasi, sostituendo i separatori `/`; gli accordi devono essere rilevati dal testo quando presente e altrimenti calcolati dalle note simultanee.
 
-**Accettazione:** associare un PDF di 12 pagine, sfogliarlo fino alla fine con un CC MIDI; superare l'ultima pagina non produce errori; riavviando l'app la pagina 12 è ancora attiva per quella scena. Generare un brano da MIDI con 3 sezioni: il TXT deve avere 96 righe e la scena 3 deve aprire la pagina 3. Generare un brano da un `.kar` o da un `.mid` con tre frammenti di testo `La/`, `la/`, `la`: lo spartito deve contenere `Voce (karaoke): La la la`.
+**Accettazione:** associare un PDF di 12 pagine, sfogliarlo fino alla fine con un CC MIDI; superare l'ultima pagina non produce errori; riavviando l'app la pagina 12 è ancora attiva per quel brano. Cambiando scena la pagina resta 12. Generare un brano da MIDI con 3 sezioni: il TXT deve avere 96 righe e la scena 3 non deve modificare la pagina 1. Generare un brano da un `.kar` o da un `.mid` con tre frammenti di testo `La/`, `la/`, `la`: lo spartito deve contenere `Voce (karaoke): La la la`.
 
 ### F7 — Binding MIDI e tasti fisici
 
@@ -211,14 +211,14 @@ Registration {
   id: uuid, name: string, order: int,
   rememberLastSceneAndPage: bool (default false),
   score: ScoreRef | null,
-  scenes: [ Scene x10 ]
+  currentPage: int >= 1,
+  scenes: [ Scene x16 ]
 }
 
 Scene {
-  index: 1..10, name: string,
+  index: 1..16, name: string,
   tracks: [ TrackSettings x16 ],
-  global: { reverbOn, reverbType, chorusOn, chorusDepth },
-  page: int >= 1
+  global: { reverbOn, reverbType, chorusOn, chorusDepth }
 }
 
 TrackSettings {
@@ -329,7 +329,7 @@ LibraryPackage {
 2. Caricare un SF2 GM, suonare una nota su canale 1: si sente il pianoforte; su canale 10: si sente la batteria.
 3. Configurare split a metà tastiera su due tracce OMNI: i due lati producono timbri diversi.
 4. Richiamare le 16 scene via F1–F12 / Ctrl+F1–F4 e via CC 20–31 / 33–36, oltre al cambio avanti/indietro con CC 81/80: ogni scena ripristina programmi/pan/send/split; nessuna nota rimane accesa.
-5. Associare un PDF a una Registrazione, sfogliarlo con PgDn/CC 84 e verificare la persistenza della pagina.
+5. Associare un PDF a una Registrazione, sfogliarlo con PgDn/CC 84 e verificare che la pagina venga persistita per il brano e resti invariata cambiando scena.
 6. Creare una playlist di 3 brani, navigare con Ctrl+PgDn e verificare la persistenza alla riapertura.
 7. Cambiare scheda audio e dispositivo MIDI a caldo: nessun crash, errore mostrato se dispositivo assente.
 8. Inviare un SysEx XG e verificare che non alteri il suono (GM puro, A1).

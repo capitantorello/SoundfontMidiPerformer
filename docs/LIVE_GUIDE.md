@@ -65,7 +65,7 @@ Se una traccia non deve reagire a un controllo — per esempio il pedale sustain
 
 Le **16 scene** della registrazione possono rappresentare i brani del set: ogni scena memorizza programmi, volumi, pan, send di riverbero/chorus, split, traspose e filtri di ricezione di ciascuna traccia. Passi da un brano all'altro con F1–F12, Ctrl+F1–F4 o con i CC dedicati (20–31 e 33–36), senza perdere tempo a richiamare patch. Chi ha un `library.json` vecchio con 10 scene non perde nulla: le scene 11–16 vengono aggiunte con i valori predefiniti; un file con 32 scene conserva le prime 16.
 
-Se hai già un file MIDI o Karaoke (`.mid`, `.midi`, `.smf`, `.kar`) del brano, puoi usare **Brano → Crea brano da midi file**: scegli il file e il numero massimo di scene (1–16). L'app legge testi, marker, accordi e program change, unisce le parole karaoke in frasi leggibili, crea uno spartito TXT con una pagina per scena e prepara i timbri GM sui 16 canali. È un punto di partenza rapido per il set: le scene restano modificabili come tutte le altre e il file non viene suonato in automatico.
+Se hai già un file MIDI o Karaoke (`.mid`, `.midi`, `.smf`, `.kar`) del brano, puoi usare **Brano → Crea brano da midi file**: scegli il file e il numero massimo di scene (1–16). L'app legge testi, marker, accordi e program change, unisce le parole karaoke in frasi leggibili, crea uno spartito TXT con una pagina per sezione e prepara i timbri GM sui 16 canali. È un punto di partenza rapido per il set: le scene restano modificabili come tutte le altre e il file non viene suonato in automatico.
 
 ## Controlli durante il concerto
 
@@ -84,7 +84,7 @@ Se una nota rimane appesa dopo un cambio scena o un cambio dispositivo, premi **
 
 ## Spartiti e scaletta
 
-Puoi associare a ogni brano uno spartito PDF, TXT o immagine. Durante il set usi PgDn/PgUp o i CC 84/85 per girare pagina, anche con lo spartito in finestra separata o a schermo intero. La playlist funziona come scaletta: la navigazione è MIDI o da tastiera e la scelta di un brano carica automaticamente scena e pagina. Se devi cambiare l'ordine del set, seleziona il brano nella sidebar e usa `▲`/`▼`: il brano attivo resta lo stesso e la nuova scaletta viene salvata.
+Puoi associare a ogni brano uno spartito PDF, TXT o immagine. Durante il set usi PgDn/PgUp o i CC 84/85 per girare pagina, anche con lo spartito in finestra separata o a schermo intero. La playlist funziona come scaletta: la navigazione è MIDI o da tastiera e la scelta di un brano carica automaticamente scena e pagina memorizzate per quel brano. Cambiando scena durante il brano, la pagina resta dove l'hai lasciata. Se devi cambiare l'ordine del set, seleziona il brano nella sidebar e usa `▲`/`▼`: il brano attivo resta lo stesso e la nuova scaletta viene salvata.
 
 Prima del concerto esporta il lavoro con **File → Esporta** in un file `.scenepack`: è uno ZIP con `manifest.json`, `library.json`, `scores/` e, se vuoi, `soundfonts/`, con checksum SHA‑256. Porta il file su una chiavetta: su un altro PC basta importarlo con **File → Importa** e avere la stessa versione di SoundfontMidiPerformer.
 

@@ -14,8 +14,8 @@
 namespace sint {
 namespace {
 
-// Gli spartiti generati dal MIDI hanno una pagina per scena: le loro metriche
-// prendono precedenza sulle preferenze generali del visualizzatore TXT.
+// Gli spartiti generati dal MIDI hanno una pagina per sezione del brano: le
+// loro metriche prendono precedenza sulle preferenze generali del visualizzatore TXT.
 int textLinesPerPage(const ScoreRef& score, const UiSettings& ui) {
     return score.linesPerPage > 0 ? std::max(5, score.linesPerPage)
                                   : std::max(5, ui.linesPerPage);

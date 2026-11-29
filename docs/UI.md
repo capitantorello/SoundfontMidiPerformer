@@ -112,7 +112,7 @@ Gruppi disposti in verticale, con salvataggio automatico tranne "Applica" audio:
 3. **Trasposizione globale**: spin −24..+24 semitoni, applicata a tutte le tracce e sommata al valore `TRS` di ciascuna. Valori fuori intervallo vengono normalizzati. Le note già iniziate non cambiano altezza fino al rilascio.
 4. **SoundFont**: elenco dei cinque banchi inclusi (5,7 / 20 / 40 / 148 / 82 MB, con RAM consigliata), selezione dell'attivo, `[Aggiungi .sf2/.sf3]`, `[Rimuovi]`, validità. Viene caricato solo il banco attivo.
 5. **Spartito TXT**: righe per pagina (default 40), caratteri per riga (default 100).
-6. **Generali**: ricorda ultima scena/pagina, wrap playlist, tema scuro/chiaro.
+6. **Generali**: ricorda scena e pagina per brano (se disattivato, al cambio brano si riparte da scena/pagina 1), wrap playlist, tema scuro/chiaro.
 7. **Libreria**: pulsanti `[Esporta libreria...]` e `[Importa libreria...]`, con richiamo degli ultimi percorsi usati. Gli stessi comandi sono disponibili anche nel menu `File`.
 
 ---
@@ -132,7 +132,7 @@ Gruppi disposti in verticale, con salvataggio automatico tranne "Applica" audio:
 
 **Cambio scena (F1–F12 / Ctrl+F1–F4 / CC 20–31 e 33–36 / CC 81/80 / click):**
 1. evidenziazione immediata del pulsante scena; il pulsante mostra il numero, il nome completo è nel tooltip e nella barra in basso a sinistra;
-2. *all notes off* → applicazione snapshot 16 tracce + effetti → ripristino pagina se "ricorda" attivo;
+2. *all notes off* → applicazione snapshot 16 tracce + effetti; la pagina dello spartito resta invariata;
 3. aggiornamento titolo finestra e LED;
 4. log dell'evento.
 
@@ -140,7 +140,7 @@ Gruppi disposti in verticale, con salvataggio automatico tranne "Applica" audio:
 1. trigger consumato (non inviato al synth, salvo flag pass-through);
 2. clamp a `[1, pagineTotali]`;
 3. render pagina e aggiornamento indicatore `x/y`;
-4. persistenza nella scena corrente.
+4. persistenza nel brano corrente, indipendentemente dalla scena attiva.
 
 **MIDI learn:**
 1. utente seleziona riga azione → `[Impara]`;
@@ -157,7 +157,7 @@ Gruppi disposti in verticale, con salvataggio automatico tranne "Applica" audio:
 1. menu **Brano → Crea brano da midi file** → selettore `*.mid;*.midi;*.smf;*.kar`;
 2. dialogo `Numero massimo di scene da generare (1-16)` (default 8);
 3. analisi SMF/Karaoke: marker/testo → sezioni; in assenza di marker, euristiche su accordi, densità, silenzi e program change; le parole karaoke (anche nei `.mid`) vengono unite in frasi leggibili; eventuali sezioni eccedenti vengono fuse in ordine;
-4. viene creata una nuova Registrazione selezionata, con spartito TXT (`32` righe/pagina, `100` caratteri/riga) e una pagina per scena; le scene disponibili mostrano i programmi GM dei canali attivi;
+4. viene creata una nuova Registrazione selezionata, con spartito TXT (`32` righe/pagina, `100` caratteri/riga) e una pagina per sezione; la pagina visibile parte da 1 e le scene disponibili mostrano i programmi GM dei canali attivi;
 5. conferma con nome brano, numero scene generate e percorso dello spartito; salvataggio automatico in `library.json`.
 6. il file MIDI **non** viene riprodotto: l'azione serve solo a costruire il brano per l'expander.
 

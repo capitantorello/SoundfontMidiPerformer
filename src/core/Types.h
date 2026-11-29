@@ -49,7 +49,6 @@ struct Scene {
     std::string name;
     std::array<TrackSettings, kTracks> tracks;
     GlobalFx global;
-    int page = 1;
 };
 
 struct ScoreRef {
@@ -68,6 +67,7 @@ struct Registration {
     int order = 0;
     bool rememberLastSceneAndPage = false;
     std::optional<ScoreRef> score;
+    int currentPage = 1;  // pagina dello spartito del brano, indipendente dalla scena
     std::array<Scene, kScenes> scenes;
 };
 

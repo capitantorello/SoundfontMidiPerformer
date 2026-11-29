@@ -160,7 +160,6 @@ QJsonObject sceneJson(const Scene& s) {
     QJsonObject o;
     o["index"] = s.index;
     o["name"] = QString::fromStdString(s.name);
-    o["page"] = s.page;
     QJsonObject g;
     g["reverbOn"] = s.global.reverbOn;
     g["reverbType"] = s.global.reverbType;
@@ -177,7 +176,6 @@ Scene sceneFromJson(const QJsonObject& o, int index) {
     Scene s;
     s.index = index;
     s.name = jsonString(o, "name", QString::fromStdString(s.name)).toStdString();
-    s.page = jsonInt(o, "page", s.page);
     const QJsonObject g = o.value("global").toObject();
     s.global.reverbOn = jsonBool(g, "reverbOn", s.global.reverbOn);
     s.global.reverbType = jsonInt(g, "reverbType", s.global.reverbType);
@@ -220,13 +218,14 @@ QJsonObject registrationJson(const Registration& r) {
     o["order"] = r.order;
     o["rememberLastSceneAndPage"] = r.rememberLastSceneAndPage;
     if (r.score) o["score"] = scoreJson(*r.score);
+    o["page"] = r.currentPage;
     QJsonArray scenes;
     for (const auto& s : r.scenes) scenes.append(sceneJson(s));
     o["scenes"] = scenes;
     return o;
 }
 
-Registration registrationFromJson(const QJsonObject& o) {
+Registration registrationFromJson(const QJsonObject& o, int activeScene) {
     Registration r;
     r.id = jsonString(o, "id", QString::fromStdString(r.id)).toStdString();
     r.name = jsonString(o, "name", QString::fromStdString(r.name)).toStdString();
@@ -234,13 +233,24 @@ Registration registrationFromJson(const QJsonObject& o) {
     r.rememberLastSceneAndPage = jsonBool(o, "rememberLastSceneAndPage", r.rememberLastSceneAndPage);
     if (o.contains("score") && o.value("score").isObject())
         r.score = scoreFromJson(o.value("score").toObject());
+    // Vecchi library.json salvavano la pagina dentro ogni scena: la migrazione
+    // conserva la pagina della scena attiva come pagina del brano.
+    const bool hasRegistrationPage = o.contains("page");
+    r.currentPage = jsonInt(o, "page", r.currentPage);
     const QJsonArray scenes = o.value("scenes").toArray();
+    const int legacyScene = clampInt(activeScene, 1, kScenes);
+    int legacyPage = r.currentPage;
     for (int i = 0; i < kScenes; ++i) {
-        if (i < scenes.size() && scenes.at(i).isObject())
-            r.scenes[i] = sceneFromJson(scenes.at(i).toObject(), i + 1);
-        else
+        if (i < scenes.size() && scenes.at(i).isObject()) {
+            const QJsonObject sceneObject = scenes.at(i).toObject();
+            if (!hasRegistrationPage && i + 1 == legacyScene)
+                legacyPage = jsonInt(sceneObject, "page", legacyPage);
+            r.scenes[i] = sceneFromJson(sceneObject, i + 1);
+        } else {
             r.scenes[i].index = i + 1;
+        }
     }
+    if (!hasRegistrationPage) r.currentPage = legacyPage;
     return r;
 }
 
@@ -367,7 +377,8 @@ void settingsFromJson(const QJsonObject& root, AppSettings& s) {
     }
     const QJsonArray regs = root.value("registrations").toArray();
     for (const auto& v : regs) {
-        if (v.isObject()) s.registrations.push_back(registrationFromJson(v.toObject()));
+        if (v.isObject())
+            s.registrations.push_back(registrationFromJson(v.toObject(), s.activeScene));
     }
     const QJsonArray pls = root.value("playlists").toArray();
     for (const auto& v : pls) {
@@ -510,9 +521,9 @@ void normalizeSettings(AppSettings& s) {
     s.activeScene = clampInt(s.activeScene, 1, kScenes);
     for (auto& r : s.registrations) {
         if (r.id.empty()) r.id = makeUuid();
+        r.currentPage = std::max(1, r.currentPage);
         for (int i = 0; i < kScenes; ++i) r.scenes[i].index = i + 1;
         for (auto& sc : r.scenes) {
-            sc.page = std::max(1, sc.page);
             sc.global.reverbType = clampInt(sc.global.reverbType, 0, 3);
             sc.global.chorusDepth = clampInt(sc.global.chorusDepth, 1, 3);
             for (auto& t : sc.tracks) {
