@@ -445,7 +445,6 @@ void fillScenes(const ParsedMidi& midi, const std::vector<MidiSectionInfo>& sect
         Scene scene = base;
         scene.index = static_cast<int>(i) + 1;
         scene.name = section.name;
-        scene.page = static_cast<int>(i) + 1;
 
         std::vector<bool> active(kTracks, false);
         for (const MidiNote& note : midi.notes) {
@@ -496,7 +495,6 @@ void fillScenes(const ParsedMidi& midi, const std::vector<MidiSectionInfo>& sect
         Scene unused = base;
         unused.index = i + 1;
         unused.name = "Scena " + std::to_string(i + 1) + " (non usata)";
-        unused.page = std::max(1, count);
         for (int channel = 0; channel < kTracks; ++channel)
             unused.tracks[static_cast<std::size_t>(channel)].enabled = false;
         result->scenes[static_cast<std::size_t>(i)] = unused;

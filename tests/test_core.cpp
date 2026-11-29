@@ -84,9 +84,11 @@ void testJsonRoundTrip() {
     original.audio.maxPolyphony = 64;
     original.globalTranspose = -5;
     original.registrations[0].name = "Brano di prova";
+    original.registrations[0].currentPage = 7;
     Registration second = original.registrations[0];
     second.id = makeUuid();
     second.name = "Secondo brano";
+    second.currentPage = 3;
     original.registrations.push_back(second);
     original.playlists[0].items = {second.id, original.registrations[0].id};
     original.playlists[0].currentIndex = 1;
@@ -116,6 +118,8 @@ void testJsonRoundTrip() {
     applySettingsJson(json, restored);
     check(restored.registrations.size() == original.registrations.size(), "numero brani dopo JSON");
     check(restored.registrations[0].name == original.registrations[0].name, "nome brano dopo JSON");
+    check(restored.registrations[0].currentPage == 7 && restored.registrations[1].currentPage == 3,
+          "pagina memorizzata per brano dopo JSON");
     check(restored.playlists[0].items == original.playlists[0].items, "ordine playlist dopo JSON");
     check(restored.playlists[0].currentIndex == 1, "posizione playlist dopo JSON");
     const auto& t = restored.registrations[0].scenes[3].tracks[7];
@@ -290,6 +294,44 @@ void testSceneMigration() {
           "CC 64 non aggregato a una scena");
 }
 
+void testPagePerRegistration() {
+    AppSettings settings = defaultSettings();
+    settings.registrations[0].currentPage = 9;
+
+    const QJsonObject json = settingsToJson(settings);
+    const QJsonObject firstReg = json.value(QStringLiteral("registrations")).toArray().at(0).toObject();
+    check(firstReg.value(QStringLiteral("page")).toInt() == 9, "pagina scritta nel brano");
+    bool sceneHasPage = false;
+    for (const QJsonValue& value : firstReg.value(QStringLiteral("scenes")).toArray())
+        sceneHasPage = sceneHasPage || value.toObject().contains(QStringLiteral("page"));
+    check(!sceneHasPage, "pagina non serializzata dentro le scene");
+
+    AppSettings restored;
+    applySettingsJson(json, restored);
+    check(restored.registrations[0].currentPage == 9, "pagina per brano dopo JSON");
+
+    // I file storici memorizzavano la pagina in ogni scena: resta quella attiva.
+    QJsonObject legacy = settingsToJson(settings);
+    QJsonArray legacyRegs = legacy.value(QStringLiteral("registrations")).toArray();
+    QJsonObject legacyReg = legacyRegs.at(0).toObject();
+    legacyReg.remove(QStringLiteral("page"));
+    QJsonArray legacyScenes = legacyReg.value(QStringLiteral("scenes")).toArray();
+    for (int i = 0; i < legacyScenes.size(); ++i) {
+        QJsonObject sceneObject = legacyScenes.at(i).toObject();
+        sceneObject.insert(QStringLiteral("page"), i + 4);
+        legacyScenes[i] = sceneObject;
+    }
+    legacyReg.insert(QStringLiteral("scenes"), legacyScenes);
+    legacyRegs[0] = legacyReg;
+    legacy.insert(QStringLiteral("registrations"), legacyRegs);
+    legacy.insert(QStringLiteral("activeScene"), 3);
+
+    AppSettings migrated;
+    applySettingsJson(legacy, migrated);
+    check(migrated.registrations[0].currentPage == 6,
+          "pagina legacy migrata dalla scena attiva");
+}
+
 using Bytes = std::vector<std::uint8_t>;
 
 void pushU16(Bytes& bytes, std::uint16_t value) {
@@ -428,9 +470,10 @@ void testMidiImport(QTemporaryDir& dir) {
     check(result.scenes[0].tracks[0].enabled && result.scenes[0].tracks[0].program == 1,
           "programma GM della prima scena");
     check(result.scenes[1].tracks[0].program == 5, "programma GM della seconda scena");
-    check(result.scenes[2].page == 3, "pagina spartito della terza scena");
+    check(result.scoreText.find("=== Scena 3 - Ritornello") != std::string::npos,
+          "terza sezione nello spartito generato");
     check(std::count(result.scoreText.begin(), result.scoreText.end(), '\n') == 3 * 32,
-          "una pagina TXT per scena");
+          "una pagina TXT per sezione");
     check(result.scoreText.find("Cmaj7") != std::string::npos, "accordo nello spartito generato");
     check(result.scoreText.find("Scena 3") != std::string::npos, "intestazioni scena nello spartito");
     check(result.scenes[15].name.find("non usata") != std::string::npos,
@@ -522,6 +565,7 @@ void testMidiImport(QTemporaryDir& dir) {
     check(createRegistrationFromMidi(path.toStdString(), 3, &reg, &error),
           "creazione registrazione da MIDI: " + error);
     check(reg.score.has_value() && reg.score->kind == "TXT", "spartito TXT generato");
+    check(reg.currentPage == 1, "pagina iniziale del brano generato");
     check(reg.score->linesPerPage == 32 && reg.score->charsPerLine == 100,
           "metriche pagina spartito generato");
     check(reg.score->sha256.size() == 64, "checksum spartito generato");
@@ -543,6 +587,7 @@ int main(int argc, char** argv) {
     testTypes();
     testJsonRoundTrip();
     testSceneMigration();
+    testPagePerRegistration();
     testZip(dir);
     testPack(dir);
     testMidiImport(dir);

@@ -86,6 +86,7 @@ private:
     void refreshSettings();
     void scheduleSave();
     void applySceneToEngine();
+    void applyRegistrationViewPolicy();
     void setActiveScene(int scene, bool fromMidi = false);
     void dispatchAction(int action);
     void moveRegistration(int delta);
