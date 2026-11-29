@@ -173,7 +173,7 @@ std::string computedChord(const ParsedMidi& midi, long long start, long long end
 }
 
 std::string canonicalChord(std::string token) {
-    if (token.size() < 2 || token.size() > 10) return std::string();
+    if (token.empty() || token.size() > 10) return std::string();
     while (!token.empty() && std::ispunct(static_cast<unsigned char>(token.back()))) token.pop_back();
     std::string root = token.substr(0, 1);
     root[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(root[0])));
@@ -234,13 +234,19 @@ bool isChordText(const std::string& value) {
 }
 
 std::vector<std::string> parsedChords(const std::vector<MidiMetaText>& texts,
-                                      long long start, long long end) {
+                                      long long start, long long end,
+                                      std::vector<long long>* ticks = nullptr) {
     std::vector<std::string> result;
+    const auto add = [&](const std::string& chord, long long tick) {
+        if (chord.empty() || (!result.empty() && result.back() == chord)) return;
+        result.push_back(chord);
+        if (ticks) ticks->push_back(tick);
+    };
     for (const MidiMetaText& text : texts) {
         if (text.tick < start || text.tick >= end) continue;
         const std::string line = sanitize(text.text);
         if (isSlashChordText(line)) {
-            if (!line.empty() && (result.empty() || result.back() != line)) result.push_back(line);
+            add(line, text.tick);
             continue;
         }
         std::size_t pos = 0;
@@ -251,11 +257,7 @@ std::vector<std::string> parsedChords(const std::vector<MidiMetaText>& texts,
             const std::size_t begin = pos;
             while (pos < text.text.size() &&
                    !std::isspace(static_cast<unsigned char>(text.text[pos]))) ++pos;
-            if (begin < pos) {
-                const std::string chord = canonicalChord(text.text.substr(begin, pos - begin));
-                if (!chord.empty() && (result.empty() || result.back() != chord))
-                    result.push_back(chord);
-            }
+            if (begin < pos) add(canonicalChord(text.text.substr(begin, pos - begin)), text.tick);
         }
     }
     return result;
@@ -274,10 +276,15 @@ bool isLyricMeta(const ParsedMidi& midi, const MidiMetaText& text) {
     return canonicalChord(line).empty();
 }
 
-std::string karaokeLyrics(const ParsedMidi& midi, long long start, long long end) {
+std::string karaokeLyrics(const ParsedMidi& midi, long long start, long long end,
+                          long long* firstTick = nullptr, long long* lastTick = nullptr) {
+    if (firstTick) *firstTick = -1;
+    if (lastTick) *lastTick = -1;
     std::string joined;
     for (const MidiMetaText& text : midi.texts) {
         if (text.tick < start || text.tick >= end || !isLyricMeta(midi, text)) continue;
+        if (firstTick && *firstTick < 0) *firstTick = text.tick;
+        if (lastTick) *lastTick = text.tick;
         for (unsigned char c : sanitize(text.text))
             joined.push_back(c == '/' ? ' ' : static_cast<char>(c));
         joined.push_back(' ');
@@ -434,8 +441,15 @@ std::vector<MidiSectionInfo> buildSections(const ParsedMidi& midi, int maxScenes
 void fillSectionDetails(const ParsedMidi& midi, MidiSectionInfo* section) {
     std::set<std::string> seenTexts;
     if (midi.karaoke) {
-        const std::string lyrics = karaokeLyrics(midi, section->startTick, section->endTick);
-        if (!lyrics.empty()) section->texts.push_back(lyrics);
+        long long first = -1;
+        long long last = -1;
+        const std::string lyrics = karaokeLyrics(midi, section->startTick, section->endTick,
+                                                 &first, &last);
+        if (!lyrics.empty()) {
+            section->texts.push_back(lyrics);
+            section->textStartTicks.push_back(first >= 0 ? first : section->startTick);
+            section->textEndTicks.push_back(std::max(last + 1, section->startTick + 1));
+        }
     }
     // I prefissi eventualmente presenti nel MIDI non devono finire nello
     // spartito: restano solo le parole della canzone.
@@ -444,7 +458,7 @@ void fillSectionDetails(const ParsedMidi& midi, MidiSectionInfo* section) {
         if (text.tick < section->startTick || text.tick >= section->endTick) continue;
         if (midi.karaoke && isLyricMeta(midi, text)) continue;
         std::string line = sanitize(text.text);
-        if (line.empty() || text.type == 6 || text.type == 7) continue;
+        if (line.empty() || text.type == 3 || text.type == 6 || text.type == 7) continue;
         if (looksLikeSection(text.text)) continue;
         if (isChordText(line)) continue;  // gli accordi hanno una riga dedicata
         const std::string lowered = lower(line);
@@ -455,13 +469,22 @@ void fillSectionDetails(const ParsedMidi& midi, MidiSectionInfo* section) {
             }
         }
         if (line.empty()) continue;
-        if (seenTexts.insert(line).second) section->texts.push_back(line);
+        if (seenTexts.insert(line).second) {
+            section->texts.push_back(line);
+            section->textStartTicks.push_back(text.tick);
+            section->textEndTicks.push_back(text.tick + 1);
+        }
     }
-    section->chords = parsedChords(midi.texts, section->startTick, section->endTick);
+    std::vector<long long> chordTicks;
+    section->chords = parsedChords(midi.texts, section->startTick, section->endTick, &chordTicks);
     if (section->chords.empty()) {
         const std::string computed = computedChord(midi, section->startTick, section->endTick);
-        if (!computed.empty()) section->chords.push_back(computed);
+        if (!computed.empty()) {
+            section->chords.push_back(computed);
+            chordTicks.push_back(-1);  // accordo dedotto: nessun tick esplicito
+        }
     }
+    section->chordTicks = chordTicks;
 }
 
 int lastControl(const ParsedMidi& midi, int channel, int cc, long long startTick,
@@ -552,21 +575,133 @@ void fillScenes(const ParsedMidi& midi, const std::vector<MidiSectionInfo>& sect
     result->sceneCount = count;
 }
 
+std::vector<std::size_t> wordStarts(const std::string& text) {
+    std::vector<std::size_t> result;
+    bool inWord = false;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const bool space = std::isspace(static_cast<unsigned char>(text[i])) != 0;
+        if (!space && !inWord) {
+            result.push_back(i);
+            inWord = true;
+        } else if (space) {
+            inWord = false;
+        }
+    }
+    return result;
+}
+
+// Costruisce la riga degli accordi con gli spazi necessari per allinearli alle
+// parole del testo. I tick dei meta event danno la posizione musicale; quando
+// mancano (accordi dedotti dalle note) gli accordi vengono distribuiti.
+std::string alignedChordLine(const std::string& lyrics,
+                             const std::vector<std::string>& chords,
+                             const std::vector<long long>& ticks,
+                             long long lineStart, long long lineEnd) {
+    if (chords.empty()) return std::string();
+    const std::vector<std::size_t> starts = wordStarts(lyrics);
+    std::string line;
+    std::size_t previousEnd = 0;
+    for (std::size_t i = 0; i < chords.size(); ++i) {
+        std::size_t column = previousEnd == 0 ? 0 : previousEnd + 1;
+        if (!starts.empty()) {
+            const long long tick = i < ticks.size() ? ticks[i] : -1;
+            if (tick >= 0 && lineEnd > lineStart) {
+                const double ratio = std::max(0.0, std::min(1.0,
+                    static_cast<double>(tick - lineStart) /
+                    static_cast<double>(lineEnd - lineStart)));
+                const std::size_t target = static_cast<std::size_t>(
+                    ratio * (lyrics.empty() ? 0.0 : static_cast<double>(lyrics.size() - 1)));
+                column = starts.front();
+                for (std::size_t start : starts) {
+                    if (std::llabs(static_cast<long long>(start) -
+                                   static_cast<long long>(target)) <
+                        std::llabs(static_cast<long long>(column) -
+                                   static_cast<long long>(target)))
+                        column = start;
+                }
+            } else {
+                const std::size_t index = std::min(
+                    starts.size() - 1,
+                    i * starts.size() / std::max<std::size_t>(1, chords.size()));
+                column = starts[index];
+            }
+            if (i > 0) column = std::max(column, previousEnd + 1);
+            bool snapped = false;
+            for (std::size_t start : starts) {
+                if (start >= column) {
+                    column = start;
+                    snapped = true;
+                    break;
+                }
+            }
+            if (!snapped) column = std::max(column, previousEnd + 1);
+        }
+        if (line.size() < column) line.append(column - line.size(), ' ');
+        line += chords[i];
+        previousEnd = line.size();
+    }
+    while (!line.empty() && line.back() == ' ') line.pop_back();
+    return line;
+}
+
 // Il TXT generato contiene solo testi e accordi della canzone: nessuna
 // intestazione di sezione, analisi, programma o riga vuota di riempimento.
-// Ogni accordo precede la riga di testo corrispondente.
+// Gli accordi sono allineati sopra le parole a cui si riferiscono.
 void buildScore(const std::vector<MidiSectionInfo>& sections, MidiImportResult* result) {
     std::string score;
     const auto add = [&](const std::string& value) {
         const std::string line = capLine(sanitize(value), result->charsPerLine);
         if (!line.empty()) score += line + "\n";
     };
+    const auto lineStart = [](const MidiSectionInfo& section, std::size_t index) {
+        return index < section.textStartTicks.size() ? section.textStartTicks[index]
+                                                     : section.startTick;
+    };
+    const auto lineEnd = [&](const MidiSectionInfo& section, std::size_t index) {
+        const long long start = lineStart(section, index);
+        return std::max(start + 1, index < section.textEndTicks.size()
+                                      ? section.textEndTicks[index]
+                                      : section.endTick);
+    };
 
     for (const MidiSectionInfo& section : sections) {
-        const std::size_t rows = std::max(section.chords.size(), section.texts.size());
-        for (std::size_t i = 0; i < rows; ++i) {
-            if (i < section.chords.size()) add(section.chords[i]);
-            if (i < section.texts.size()) add(section.texts[i]);
+        if (section.texts.empty()) {
+            for (const std::string& chord : section.chords) add(chord);
+            continue;
+        }
+
+        const std::size_t lyricCount = section.texts.size();
+        std::vector<std::vector<std::string>> chordsForLine(lyricCount);
+        std::vector<std::vector<long long>> ticksForLine(lyricCount);
+        const bool timed = std::any_of(section.chordTicks.begin(), section.chordTicks.end(),
+                                       [](long long tick) { return tick >= 0; });
+        for (std::size_t i = 0; i < section.chords.size(); ++i) {
+            std::size_t index = 0;
+            if (timed && i < section.chordTicks.size() && section.chordTicks[i] >= 0) {
+                const long long tick = section.chordTicks[i];
+                index = lyricCount - 1;
+                for (std::size_t t = 0; t < lyricCount; ++t) {
+                    const long long start = lineStart(section, t);
+                    if (tick < start || tick < lineEnd(section, t)) {
+                        index = t;
+                        break;
+                    }
+                }
+            } else {
+                index = std::min(lyricCount - 1,
+                                 i * lyricCount / std::max<std::size_t>(1, section.chords.size()));
+            }
+            chordsForLine[index].push_back(section.chords[i]);
+            ticksForLine[index].push_back(i < section.chordTicks.size() ? section.chordTicks[i] : -1);
+        }
+
+        for (std::size_t t = 0; t < lyricCount; ++t) {
+            const std::string lyric = capLine(sanitize(section.texts[t]), result->charsPerLine);
+            if (!chordsForLine[t].empty()) {
+                add(alignedChordLine(lyric, chordsForLine[t], ticksForLine[t],
+                                     lineStart(section, t), lineEnd(section, t)));
+            }
+            add(lyric);
         }
     }
     result->scoreText = score;

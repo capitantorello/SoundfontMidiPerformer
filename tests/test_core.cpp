@@ -376,7 +376,8 @@ void pushTrack(Bytes& midi, const Bytes& track) {
 }
 
 std::string makeTestMidi(const QString& path, bool withMarkers = true, bool karaoke = false,
-                         bool karaokeText = false, bool slashChord = false) {
+                         bool karaokeText = false, bool slashChord = false,
+                         bool alignedChords = false) {
     Bytes track0;
     long long tick = 0;
     const auto meta = [&](std::uint8_t type, const std::string& text, long long atTick) {
@@ -397,6 +398,13 @@ std::string makeTestMidi(const QString& path, bool withMarkers = true, bool kara
         meta(0x01, "La/", 960);
         meta(0x01, "la/", 1920);
         meta(0x01, "la", 2880);
+    }
+    if (alignedChords) {
+        meta(0x05, "La/", 0);
+        meta(0x05, "la/", 960);
+        meta(0x05, "la/", 1920);
+        meta(0x01, "G", 1920);
+        meta(0x05, "la", 2880);
     }
     if (slashChord) meta(0x01, "C / G", 1920);
     if (withMarkers) {
@@ -450,7 +458,7 @@ std::string makeTestMidi(const QString& path, bool withMarkers = true, bool kara
 
 void checkEssentialScore(const std::string& score, const std::string& context) {
     static const std::vector<std::string> forbidden = {
-        "=== Scena", "Titolo:", "Analisi automatica", "Testi karaoke rilevati",
+        "=== Scena", "Titolo:", "Titolo di prova", "Analisi automatica", "Testi karaoke rilevati",
         "Testo:", "Accordi:", "Voce (karaoke):", "Voce:", "Traccia:",
         "Programmi GM:", "Note:"};
     check(!score.empty(), context + ": spartito generato non vuoto");
@@ -535,6 +543,17 @@ void testMidiImport(QTemporaryDir& dir) {
     checkEssentialScore(midText.scoreText, "MIDI con testo karaoke");
     check(midText.scoreText.find("Cmaj7\nLa la la\n") != std::string::npos,
           "accordo sopra la frase di tipo 1 da .mid");
+
+    const QString alignedPath = QDir(dir.path()).filePath("brano_con_accordi_allineati.mid");
+    const std::string alignedWriteError =
+        makeTestMidi(alignedPath, true, false, false, false, true);
+    check(alignedWriteError.empty(), "creazione MIDI con accordi allineati: " + alignedWriteError);
+    MidiImportResult aligned;
+    check(importMidiFile(alignedPath.toStdString(), 3, &aligned, &error),
+          "import MIDI con accordi allineati: " + error);
+    checkEssentialScore(aligned.scoreText, "MIDI con accordi allineati");
+    check(aligned.scoreText.find("Cmaj7 G\nLa la la la\n") != std::string::npos,
+          "accordi allineati alle parole del testo");
 
     const QString slashPath = QDir(dir.path()).filePath("accordo_con_slash.mid");
     const std::string slashWriteError = makeTestMidi(slashPath, false, false, false, true);
