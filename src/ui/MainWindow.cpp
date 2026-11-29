@@ -46,8 +46,7 @@ int keyCode(QKeyEvent* event) {
 
 QString sceneShortcutLabel(int scene) {
     if (scene <= 12) return QStringLiteral("F%1").arg(scene);
-    if (scene <= 24) return QStringLiteral("Ctrl+F%1").arg(scene - 12);
-    return QStringLiteral("Shift+F%1").arg(scene - 24);
+    return QStringLiteral("Ctrl+F%1").arg(scene - 12);
 }
 
 }  // namespace
@@ -137,8 +136,8 @@ void MainWindow::buildUi() {
             this, &MainWindow::onRemoveScore);
 
     auto* helpMenu = menuBar()->addMenu(QStringLiteral("&Aiuto"));
-    helpMenu->addAction(QStringLiteral("Scene: F1-F12 / Ctrl+F1-F12 / Shift+F1-F8 | PgUp/PgDn: pagina | Ctrl+PgUp/PgDn: brano"))->setEnabled(false);
-    helpMenu->addAction(QStringLiteral("CC 20-31/33-52: scena diretta | CC 81/80: scena | CC 82/83: brano | CC 84/85: pagina | CC 120: Panic"))->setEnabled(false);
+    helpMenu->addAction(QStringLiteral("Scene: F1-F12 / Ctrl+F1-F4 | PgUp/PgDn: pagina | Ctrl+PgUp/PgDn: brano"))->setEnabled(false);
+    helpMenu->addAction(QStringLiteral("CC 20-31/33-36: scena diretta | CC 81/80: scena | CC 82/83: brano | CC 84/85: pagina | CC 120: Panic"))->setEnabled(false);
 
     auto* top = new QToolBar(QStringLiteral("Barra superiore"), this);
     top->setMovable(false);
@@ -216,9 +215,9 @@ void MainWindow::buildUi() {
 
     auto* bottom = new QWidget(this);
     // La barra delle scene deve mantenere sempre la stessa altezza: lo spazio
-    // in più della finestra va al splitter, non ai pulsanti. Le 32 scene stanno
-    // su due righe da 16 per restare leggibili anche a 1024 px di larghezza.
-    bottom->setFixedHeight(72);
+    // in più della finestra va al splitter, non ai pulsanti. Le 16 scene stanno
+    // su una sola riga per restare leggibili anche a 1024 px di larghezza.
+    bottom->setFixedHeight(40);
     bottom->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     auto* bottomLayout = new QHBoxLayout(bottom);
     bottomLayout->setContentsMargins(4, 2, 4, 2);
@@ -237,7 +236,7 @@ void MainWindow::buildUi() {
                                .arg(scene).arg(sceneShortcutLabel(scene)).arg(sceneCc(scene)));
         connect(button, &QPushButton::clicked, this, &MainWindow::onSceneButton);
         sceneButtons_.append(button);
-        sceneGrid->addWidget(button, i / 16, i % 16);
+        sceneGrid->addWidget(button, 0, i);
     }
     bottomLayout->addLayout(sceneGrid);
     bottomLayout->addStretch(1);
@@ -458,7 +457,7 @@ void MainWindow::setActiveScene(int scene, bool fromMidi) {
 void MainWindow::dispatchAction(int action) {
     const Action a = static_cast<Action>(action);
     const int value = static_cast<int>(a);
-    if (value >= static_cast<int>(Action::Scene1) && value <= static_cast<int>(Action::Scene32)) {
+    if (value >= static_cast<int>(Action::Scene1) && value <= static_cast<int>(Action::Scene16)) {
         setActiveScene(value - static_cast<int>(Action::Scene1) + 1, true);
         return;
     }
@@ -806,7 +805,7 @@ void MainWindow::onNewRegistration() {
 void MainWindow::onNewRegistrationFromMidi() {
     const QString path = QFileDialog::getOpenFileName(
         this, QStringLiteral("Crea brano da midi file"), QString(),
-        QStringLiteral("File MIDI (*.mid *.midi *.smf);;Tutti i file (*.*)"));
+        QStringLiteral("File MIDI/Karaoke (*.mid *.midi *.smf *.kar);;Tutti i file (*.*)"));
     if (path.isEmpty()) return;
 
     bool ok = false;

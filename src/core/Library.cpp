@@ -13,6 +13,8 @@
 #include <QDateTime>
 
 #include <algorithm>
+#include <cctype>
+#include <cstdlib>
 #include <fstream>
 #include <utility>
 
@@ -55,10 +57,24 @@ MidiBinding binding(int id, const std::string& action, const std::string& type, 
     return b;
 }
 
-// Le configurazioni con 10 scene non avevano i binding per le scene 11..32 né
+bool obsoleteSceneBinding(const MidiBinding& b) {
+    const std::string prefix = "Scena ";
+    if (b.action.compare(0, prefix.size(), prefix) != 0) return false;
+    const std::string suffix = b.action.substr(prefix.size());
+    if (suffix.empty()) return false;
+    for (unsigned char c : suffix) {
+        if (!std::isdigit(c)) return false;
+    }
+    return std::atoi(suffix.c_str()) > kScenes;
+}
+
+// Le configurazioni con 10 scene non avevano i binding per le scene 11..16 né
 // la selezione diretta via CC: li aggiunge senza sovrascrivere quelli già rimappati.
+// I binding delle scene 17..32 delle versioni precedenti vengono rimossi.
 void ensureSceneBindings(AppSettings& s) {
-    // Migrazione dalla mappa CC 40..71 usata da una build interna: se tutte le
+    s.bindings.erase(std::remove_if(s.bindings.begin(), s.bindings.end(), obsoleteSceneBinding),
+                     s.bindings.end());
+    // Migrazione dalla mappa CC 40..55 usata da una build interna: se tutte le
     // scene hanno ancora quella coppia, riscrive i CC evitando di rubare CC 64.
     bool oldCcMap = true;
     for (int scene = 1; scene <= kScenes && oldCcMap; ++scene) {
@@ -72,7 +88,7 @@ void ensureSceneBindings(AppSettings& s) {
         for (auto& b : s.bindings) {
             const auto action = actionFromName(b.action);
             if (b.triggerType != "CC" || !action ||
-                *action < Action::Scene1 || *action > Action::Scene32)
+                *action < Action::Scene1 || *action > Action::Scene16)
                 continue;
             const int scene = static_cast<int>(*action) - static_cast<int>(Action::Scene1) + 1;
             b.value = sceneCc(scene);

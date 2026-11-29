@@ -1,10 +1,10 @@
 # SoundfontMidiPerformer
 
-A 16-track multitimbral GM expander for Windows 7 SP1 and later, designed for live use: 32 scenes per registration, integrated/detachable sheet music, playlists, MIDI and keyboard control, and transactional import/export to a single `.scenepack` file.
+A 16-track multitimbral GM expander for Windows 7 SP1 and later, designed for live use: 16 scenes per registration, integrated/detachable sheet music, playlists, MIDI and keyboard control, and transactional import/export to a single `.scenepack` file.
 
 English translation of [README.md](README.md).
 
-Concept by Andrea Mezzatesta , camezzatesta@gmail.com
+A pet project by Concetto Andrea Mezzatesta , camezzatesta@gmail.com
 
 ## Download
 
@@ -28,8 +28,8 @@ For the live keyboard player scenario with a master keyboard, an inexpensive PC 
 - 16 tracks with receive channel (OMNI or 1–16), GM program (name shown in the PRG column), bank, volume, pan, reverb/chorus sends and inclusive left/right split points (columns **DA**/**A** in the grid).
 - Global (**Settings → Global transpose**) and per-track (**TRS** column) transpose in semitones: they are added together, each with a −24..+24 range. Split and NOTE bindings keep using the raw incoming note; `Note Off` always releases the note that was actually played.
 - Per-track reception of **sustain (CC 64)**, **modulation (CC 1)** and **pitch bend** can be enabled independently using the **SUS**, **MOD** and **PB** columns in the **Tracks** grid and is enabled by default. Disabling one returns the GM channel to rest (sustain/modulation to 0, bend centred).
-- 32 scenes per registration, with global effects per scene. Older 10-scene configurations are upgraded automatically: scenes 11–32 start from their defaults.
-- **Song → Create song from MIDI file**: from an SMF file and a maximum scene count (1–32) it creates a new registration with a generated TXT score (texts and chords from the MIDI, chords inferred from note events when absent) and scenes built from the song structure: explicit markers when available, otherwise heuristics based on chord changes, note density, silences and program changes. Extra sections are merged in order down to the requested limit. The MIDI file is not sequenced or played back: the app stays an expander.
+- 16 scenes per registration, with global effects per scene. Older 10-scene configurations are upgraded automatically: scenes 11–16 start from their defaults. Files with 32 scenes keep the first 16; bindings for scenes 17–32 are removed.
+- **Song → Create song from MIDI file**: from an SMF or Karaoke file (`.mid`, `.midi`, `.smf`, `.kar`) and a maximum scene count (1–16) it creates a new registration with a generated TXT score (texts and chords from the MIDI, chords inferred from note events when absent; `.kar` lyrics are joined into readable lines) and scenes built from the song structure: explicit markers when available, otherwise heuristics based on chord changes, note density, silences and program changes. Extra sections are merged in order down to the requested limit. The MIDI file is not sequenced or played back: the app stays an expander.
 - PDF, TXT or image sheet music attached to a song, with MIDI/keyboard page turning, zoom and a detachable/full-screen window.
 - Configurable playlists with navigation, looping, double-click song selection and song reordering with the **▲**/**▼** buttons in the sidebar.
 - Configurable bindings for CC, notes, program changes and physical keys, with MIDI learn and conflict detection.
@@ -85,7 +85,7 @@ Core tests:
 
 | Action | MIDI | Keyboard |
 | --- | --- | --- |
-| Scenes 1–32, direct selection | CC 20–31 / 33–52 | F1–F12, Ctrl+F1–F12, Shift+F1–F8 |
+| Scenes 1–16, direct selection | CC 20–31 / 33–36 | F1–F12, Ctrl+F1–F4 |
 | Scene next / previous | CC 81 / CC 80 | — |
 | Registration next / previous | CC 82 / CC 83 | Ctrl+PgDn / Ctrl+PgUp |
 | Page next / previous | CC 84 / CC 85 | PgDn / PgUp |
