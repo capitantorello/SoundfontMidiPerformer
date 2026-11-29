@@ -14,7 +14,7 @@
 namespace sint {
 namespace {
 
-// Gli spartiti generati dal MIDI sono TXT essenziali (solo testi e accordi):
+// Gli spartiti generati dal MIDI sono TXT essenziali (testi e accordi allineati):
 // le loro metriche di paginazione prendono precedenza sulle preferenze generali.
 int textLinesPerPage(const ScoreRef& score, const UiSettings& ui) {
     return score.linesPerPage > 0 ? std::max(5, score.linesPerPage)

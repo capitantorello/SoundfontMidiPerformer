@@ -13,14 +13,17 @@ struct MidiSectionInfo {
     long long startTick = 0;
     long long endTick = 0;
     std::vector<std::string> texts;
+    std::vector<long long> textStartTicks;  // parallelo a texts
+    std::vector<long long> textEndTicks;    // parallelo a texts
     std::vector<std::string> chords;
+    std::vector<long long> chordTicks;      // parallelo a chords, -1 se calcolato
 };
 
 // Risultato della sola analisi: non scrive file, così è testabile in isolation.
 struct MidiImportResult {
     std::string title;
     std::vector<MidiSectionInfo> sections;  // già fuse fino al limite richiesto
-    std::string scoreText;                   // TXT UTF-8: solo testi e accordi, accordi sopra il testo
+    std::string scoreText;                   // TXT UTF-8: solo testi e accordi allineati sopra le parole
     std::array<Scene, kScenes> scenes;
     int sceneCount = 0;
     int linesPerPage = 32;
