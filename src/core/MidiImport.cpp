@@ -439,7 +439,8 @@ std::vector<MidiSectionInfo> buildSections(const ParsedMidi& midi, int maxScenes
 }
 
 void fillSectionDetails(const ParsedMidi& midi, MidiSectionInfo* section) {
-    std::set<std::string> seenTexts;
+    // Nessuna deduplicazione: le frasi ripetute (es. il ritornello) fanno
+    // parte della canzone e devono restare tutte nello spartito.
     if (midi.karaoke) {
         long long first = -1;
         long long last = -1;
@@ -469,11 +470,9 @@ void fillSectionDetails(const ParsedMidi& midi, MidiSectionInfo* section) {
             }
         }
         if (line.empty()) continue;
-        if (seenTexts.insert(line).second) {
-            section->texts.push_back(line);
-            section->textStartTicks.push_back(text.tick);
-            section->textEndTicks.push_back(text.tick + 1);
-        }
+        section->texts.push_back(line);
+        section->textStartTicks.push_back(text.tick);
+        section->textEndTicks.push_back(text.tick + 1);
     }
     std::vector<long long> chordTicks;
     section->chords = parsedChords(midi.texts, section->startTick, section->endTick, &chordTicks);
@@ -649,8 +648,9 @@ std::string alignedChordLine(const std::string& lyrics,
 // Gli accordi sono allineati sopra le parole a cui si riferiscono.
 void buildScore(const std::vector<MidiSectionInfo>& sections, MidiImportResult* result) {
     std::string score;
+    // Nessuna troncatura: l'eventuale a capo è competenza del visualizzatore.
     const auto add = [&](const std::string& value) {
-        const std::string line = capLine(sanitize(value), result->charsPerLine);
+        const std::string line = sanitize(value);
         if (!line.empty()) score += line + "\n";
     };
     const auto lineStart = [](const MidiSectionInfo& section, std::size_t index) {
@@ -696,7 +696,7 @@ void buildScore(const std::vector<MidiSectionInfo>& sections, MidiImportResult* 
         }
 
         for (std::size_t t = 0; t < lyricCount; ++t) {
-            const std::string lyric = capLine(sanitize(section.texts[t]), result->charsPerLine);
+            const std::string lyric = sanitize(section.texts[t]);
             if (!chordsForLine[t].empty()) {
                 add(alignedChordLine(lyric, chordsForLine[t], ticksForLine[t],
                                      lineStart(section, t), lineEnd(section, t)));

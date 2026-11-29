@@ -1,10 +1,13 @@
 #include "ScorePane.h"
 
 #include <QFile>
+#include <QFont>
+#include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPixmap>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QStyle>
 #include <QTextStream>
 #include <QToolButton>
@@ -24,6 +27,46 @@ int textLinesPerPage(const ScoreRef& score, const UiSettings& ui) {
 int textCharsPerLine(const ScoreRef& score, const UiSettings& ui) {
     return score.charsPerLine > 0 ? std::max(20, score.charsPerLine)
                                   : std::max(20, ui.charsPerLine);
+}
+
+// Il numero di colonne dipende dalla larghezza reale del visualizzatore, con
+// il limite configurato come tetto massimo.
+int textWrapColumns(const ScoreRef& score, const UiSettings& ui, int viewWidth) {
+    const QFontMetrics metrics(QFont(QStringLiteral("Consolas"), 10));
+    const int charWidth = std::max(1, metrics.horizontalAdvance(QStringLiteral("M")));
+    const int available = std::max(120, viewWidth - 32);
+    const int byWidth = std::max(20, available / charWidth);
+    return std::min(textCharsPerLine(score, ui), byWidth);
+}
+
+// A capo sulle parole: non taglia le parole a metà come faceva il vecchio
+// taglio fisso a 100 caratteri, e mantiene le righe vuote del file TXT.
+QStringList wrapTextLines(const QStringList& source, int maxChars) {
+    QStringList result;
+    for (const QString& original : source) {
+        if (original.isEmpty()) {
+            result.append(QString());
+            continue;
+        }
+        QString line = original;
+        while (line.size() > maxChars) {
+            int split = -1;
+            for (int i = maxChars; i >= 1; --i) {
+                if (line.at(i).isSpace()) {
+                    split = i;
+                    break;
+                }
+            }
+            if (split < 0) split = maxChars;  // token più lungo della riga
+            QString chunk = line.left(split);
+            while (!chunk.isEmpty() && chunk.back().isSpace()) chunk.chop(1);
+            if (!chunk.isEmpty()) result.append(chunk);
+            line = line.mid(split);
+            while (!line.isEmpty() && line.front().isSpace()) line.remove(0, 1);
+        }
+        if (!line.isEmpty()) result.append(line);
+    }
+    return result;
 }
 
 }  // namespace
@@ -88,6 +131,8 @@ ScorePane::ScorePane(QWidget* parent) : QWidget(parent), pdf_(this) {
     toolbar->addWidget(detach);
 
     view_ = new QLabel(this);
+    view_->setFont(QFont(QStringLiteral("Consolas"), 10));
+    view_->setWordWrap(true);
     view_->setAlignment(Qt::AlignCenter);
     view_->setBackgroundRole(QPalette::Window);
     view_->setAutoFillBackground(true);
@@ -109,7 +154,10 @@ void ScorePane::setScore(const ScoreRef& score, const UiSettings& ui) {
     zoom_ = 100;
     zoomSpin_->setValue(100);
     image_ = QImage();
+    rawTextLines_.clear();
     textLines_.clear();
+    lastWrapWidth_ = -1;
+    page_ = 1;
     pdf_.close();
 
     const QString path = QString::fromStdString(score.path);
@@ -141,19 +189,12 @@ void ScorePane::setScore(const ScoreRef& score, const UiSettings& ui) {
         }
         QTextStream in(&f);
         in.setCodec("UTF-8");
-        const int maxChars = textCharsPerLine(score, ui);
-        while (!in.atEnd()) {
-            QString line = in.readLine();
-            while (line.size() > maxChars) {
-                textLines_.append(line.left(maxChars));
-                line = line.mid(maxChars);
-            }
-            textLines_.append(line);
-        }
+        while (!in.atEnd()) rawTextLines_.append(in.readLine());
         f.close();
-        const int perPage = textLinesPerPage(score, ui);
-        pageCount_ = std::max(1, (textLines_.size() + perPage - 1) / perPage);
         hasScore_ = true;
+        // La larghezza reale del pannello decide quante colonne mostrare:
+        // nessuna riga viene mai tagliata, viene solo mandata a capo.
+        reflowText();
     }
     setPage(1);
 }
@@ -162,8 +203,29 @@ void ScorePane::clearScore(const QString& message) {
     hasScore_ = false;
     pageCount_ = 0;
     page_ = 1;
+    rawTextLines_.clear();
+    textLines_.clear();
+    lastWrapWidth_ = -1;
     view_->setText(message);
     updateToolbar();
+}
+
+void ScorePane::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    if (hasScore_ && score_.kind == "TXT") reflowText();
+}
+
+void ScorePane::reflowText() {
+    if (!hasScore_ || score_.kind != "TXT") return;
+    const int columns = textWrapColumns(score_, ui_, view_->width());
+    if (columns == lastWrapWidth_) return;
+    lastWrapWidth_ = columns;
+    textLines_ = wrapTextLines(rawTextLines_, columns);
+    const int perPage = textLinesPerPage(score_, ui_);
+    pageCount_ = std::max(1, (textLines_.size() + perPage - 1) / perPage);
+    page_ = std::max(1, std::min(page_, pageCount_));
+    updateToolbar();
+    renderPage();
 }
 
 void ScorePane::setPage(int page) {

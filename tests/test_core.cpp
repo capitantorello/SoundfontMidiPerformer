@@ -377,7 +377,8 @@ void pushTrack(Bytes& midi, const Bytes& track) {
 
 std::string makeTestMidi(const QString& path, bool withMarkers = true, bool karaoke = false,
                          bool karaokeText = false, bool slashChord = false,
-                         bool alignedChords = false) {
+                         bool alignedChords = false,
+                         const std::string& longText = std::string()) {
     Bytes track0;
     long long tick = 0;
     const auto meta = [&](std::uint8_t type, const std::string& text, long long atTick) {
@@ -407,6 +408,7 @@ std::string makeTestMidi(const QString& path, bool withMarkers = true, bool kara
         meta(0x05, "la", 2880);
     }
     if (slashChord) meta(0x01, "C / G", 1920);
+    if (!longText.empty()) meta(0x01, longText, 960);
     if (withMarkers) {
         meta(0x06, "Strofa 1", 3840);
         meta(0x06, "Ritornello", 7680);
@@ -554,6 +556,24 @@ void testMidiImport(QTemporaryDir& dir) {
     checkEssentialScore(aligned.scoreText, "MIDI con accordi allineati");
     check(aligned.scoreText.find("Cmaj7 G\nLa la la la\n") != std::string::npos,
           "accordi allineati alle parole del testo");
+
+    // Una frase lunga più di 100 caratteri deve arrivare intera nel TXT: il
+    // taglio eventuale è solo un a capo visivo, non una perdita di testo.
+    std::string longLine;
+    for (int i = 0; i < 50; ++i) longLine += "la ";
+    longLine.pop_back();
+    const QString longPath = QDir(dir.path()).filePath("brano_con_testo_lungo.mid");
+    const std::string longWriteError =
+        makeTestMidi(longPath, true, false, false, false, false, longLine);
+    check(longWriteError.empty(), "creazione MIDI con testo lungo: " + longWriteError);
+    MidiImportResult longScore;
+    check(importMidiFile(longPath.toStdString(), 3, &longScore, &error),
+          "import MIDI con testo lungo: " + error);
+    checkEssentialScore(longScore.scoreText, "MIDI con testo lungo");
+    check(longScore.scoreText.find(longLine) != std::string::npos,
+          "testo lungo estratto senza troncamento");
+    check(longLine.size() > 100 && longScore.scoreText.find("...") == std::string::npos,
+          "nessun taglio con ellissi nel testo generato");
 
     const QString slashPath = QDir(dir.path()).filePath("accordo_con_slash.mid");
     const std::string slashWriteError = makeTestMidi(slashPath, false, false, false, true);

@@ -4,6 +4,7 @@
 #include <QLabel>
 #include <QObject>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QSpinBox>
 #include <QString>
 #include <QStringList>
@@ -44,16 +45,22 @@ private slots:
     void onZoomOut();
     void onFitToggled(bool checked);
 
+protected:
+    void resizeEvent(QResizeEvent* event) override;
+
 private:
     void renderPage();
     void renderPdf();
     void renderText();
     void renderImage();
+    void reflowText();
     void updateToolbar();
 
     QPdfDocument pdf_;
     QImage image_;
+    QStringList rawTextLines_;
     QStringList textLines_;
+    int lastWrapWidth_ = -1;
     ScoreRef score_;
     UiSettings ui_;
     int page_ = 1;
