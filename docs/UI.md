@@ -157,7 +157,7 @@ Gruppi disposti in verticale, con salvataggio automatico tranne "Applica" audio:
 1. menu **Brano → Crea brano da midi file** → selettore `*.mid;*.midi;*.smf;*.kar`;
 2. dialogo `Numero massimo di scene da generare (1-16)` (default 8);
 3. analisi SMF/Karaoke: marker/testo → sezioni; in assenza di marker, euristiche su accordi, densità, silenzi e program change; le parole karaoke (anche nei `.mid`) vengono unite in frasi leggibili; eventuali sezioni eccedenti vengono fuse in ordine;
-4. viene creata una nuova Registrazione selezionata, con spartito TXT (`32` righe/pagina, `100` caratteri/riga) e una pagina per sezione; la pagina visibile parte da 1 e le scene disponibili mostrano i programmi GM dei canali attivi;
+4. viene creata una nuova Registrazione selezionata, con un unico spartito TXT contenente solo testi e accordi (accordo sopra la riga di testo, senza intestazioni né righe vuote); il visualizzatore impagina a `32` righe/pagina e `100` caratteri/riga, la pagina visibile parte da 1 e le scene disponibili mostrano i programmi GM dei canali attivi;
 5. conferma con nome brano, numero scene generate e percorso dello spartito; salvataggio automatico in `library.json`.
 6. il file MIDI **non** viene riprodotto: l'azione serve solo a costruire il brano per l'expander.
 

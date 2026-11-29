@@ -448,6 +448,18 @@ std::string makeTestMidi(const QString& path, bool withMarkers = true, bool kara
     return std::string();
 }
 
+void checkEssentialScore(const std::string& score, const std::string& context) {
+    static const std::vector<std::string> forbidden = {
+        "=== Scena", "Titolo:", "Analisi automatica", "Testi karaoke rilevati",
+        "Testo:", "Accordi:", "Voce (karaoke):", "Voce:", "Traccia:",
+        "Programmi GM:", "Note:"};
+    check(!score.empty(), context + ": spartito generato non vuoto");
+    check(score.back() == '\n', context + ": righe terminate a capo");
+    check(score.find("\n\n") == std::string::npos, context + ": nessuna riga vuota");
+    for (const std::string& token : forbidden)
+        check(score.find(token) == std::string::npos, context + ": assente " + token);
+}
+
 void testMidiImport(QTemporaryDir& dir) {
     const QString path = QDir(dir.path()).filePath("brano.mid");
     const std::string writeError = makeTestMidi(path);
@@ -470,12 +482,10 @@ void testMidiImport(QTemporaryDir& dir) {
     check(result.scenes[0].tracks[0].enabled && result.scenes[0].tracks[0].program == 1,
           "programma GM della prima scena");
     check(result.scenes[1].tracks[0].program == 5, "programma GM della seconda scena");
-    check(result.scoreText.find("=== Scena 3 - Ritornello") != std::string::npos,
-          "terza sezione nello spartito generato");
-    check(std::count(result.scoreText.begin(), result.scoreText.end(), '\n') == 3 * 32,
-          "una pagina TXT per sezione");
-    check(result.scoreText.find("Cmaj7") != std::string::npos, "accordo nello spartito generato");
-    check(result.scoreText.find("Scena 3") != std::string::npos, "intestazioni scena nello spartito");
+    checkEssentialScore(result.scoreText, "MIDI di base");
+    check(result.scoreText.find("Cmaj7\n") == 0, "accordo in cima allo spartito generato");
+    check(result.scoreText.find("Ritornello") == std::string::npos,
+          "nessuna intestazione di sezione nello spartito");
     check(result.scenes[15].name.find("non usata") != std::string::npos,
           "scene oltre il limite disabilitate");
 
@@ -508,10 +518,9 @@ void testMidiImport(QTemporaryDir& dir) {
     MidiImportResult midKaraoke;
     check(importMidiFile(midKaraokePath.toStdString(), 3, &midKaraoke, &error),
           "import MIDI con karaoke: " + error);
-    check(midKaraoke.scoreText.find("Testi karaoke rilevati") != std::string::npos,
-          "nota sui testi karaoke nello spartito da .mid");
-    check(midKaraoke.scoreText.find("Voce (karaoke): La la la") != std::string::npos,
-          "parole karaoke del .mid unite in una frase");
+    checkEssentialScore(midKaraoke.scoreText, "MIDI con karaoke");
+    check(midKaraoke.scoreText.find("Cmaj7\nLa la la\n") != std::string::npos,
+          "accordo sopra la frase karaoke del .mid");
 
     const QString midTextPath = QDir(dir.path()).filePath("brano_con_testo_karaoke.mid");
     const std::string midTextWriteError = makeTestMidi(midTextPath, true, false, true);
@@ -523,8 +532,9 @@ void testMidiImport(QTemporaryDir& dir) {
     MidiImportResult midText;
     check(importMidiFile(midTextPath.toStdString(), 3, &midText, &error),
           "import MIDI con testo karaoke: " + error);
-    check(midText.scoreText.find("Voce (karaoke): La la la") != std::string::npos,
-          "parole di tipo 1 unite nello spartito da .mid");
+    checkEssentialScore(midText.scoreText, "MIDI con testo karaoke");
+    check(midText.scoreText.find("Cmaj7\nLa la la\n") != std::string::npos,
+          "accordo sopra la frase di tipo 1 da .mid");
 
     const QString slashPath = QDir(dir.path()).filePath("accordo_con_slash.mid");
     const std::string slashWriteError = makeTestMidi(slashPath, false, false, false, true);
@@ -536,10 +546,9 @@ void testMidiImport(QTemporaryDir& dir) {
     MidiImportResult slash;
     check(importMidiFile(slashPath.toStdString(), 1, &slash, &error),
           "import MIDI con accordo slash: " + error);
-    check(slash.scoreText.find("C / G") != std::string::npos,
-          "testo dell'accordo con slash conservato");
-    check(slash.scoreText.find("Voce (karaoke)") == std::string::npos,
-          "nessuna lyric falsa generata dall'accordo con slash");
+    checkEssentialScore(slash.scoreText, "MIDI con accordo slash");
+    check(slash.scoreText.find("C / G\n") != std::string::npos,
+          "accordo slash conservato sulla propria riga");
 
     const QString karPath = QDir(dir.path()).filePath("brano.kar");
     const std::string karWriteError = makeTestMidi(karPath, true, true);
@@ -549,10 +558,9 @@ void testMidiImport(QTemporaryDir& dir) {
     check(karParsed.karaoke, "file .kar riconosciuto");
     MidiImportResult kar;
     check(importMidiFile(karPath.toStdString(), 3, &kar, &error), "import .kar: " + error);
-    check(kar.scoreText.find("Testi karaoke rilevati") != std::string::npos,
-          "nota sui testi karaoke nello spartito .kar");
-    check(kar.scoreText.find("Voce (karaoke): La la la") != std::string::npos,
-          "parole karaoke unite in una frase");
+    checkEssentialScore(kar.scoreText, "Karaoke .kar");
+    check(kar.scoreText.find("Cmaj7\nLa la la\n") != std::string::npos,
+          "accordo sopra la frase karaoke del .kar");
     check(kar.sections[0].chords.size() == 1 && kar.sections[0].chords[0] == "Cmaj7",
           "accordo letto anche dal .kar");
     Registration karReg;

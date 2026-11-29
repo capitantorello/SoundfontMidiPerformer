@@ -20,7 +20,7 @@ struct MidiSectionInfo {
 struct MidiImportResult {
     std::string title;
     std::vector<MidiSectionInfo> sections;  // già fuse fino al limite richiesto
-    std::string scoreText;                   // TXT UTF-8, una pagina per sezione del brano
+    std::string scoreText;                   // TXT UTF-8: solo testi e accordi, accordi sopra il testo
     std::array<Scene, kScenes> scenes;
     int sceneCount = 0;
     int linesPerPage = 32;
