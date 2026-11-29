@@ -1,10 +1,10 @@
 # SoundfontMidiPerformer
 
-Expander GM multitimbrico a 16 tracce per Windows 7 SP1 e successivi, pensato per l'uso dal vivo: 32 scene per registrazione, spartiti integrati/staccabili, playlist, controllo MIDI e tastiera, import/export in un unico file `.scenepack`.
+English version: [README_EN.md](README_EN.md).
 
-Versione inglese: [README_EN.md](README_EN.md).
+Expander GM multitimbrico a 16 tracce per Windows 7 SP1 e successivi, pensato per l'uso dal vivo: 16 scene per registrazione, spartiti integrati/staccabili, playlist, controllo MIDI e tastiera, import/export in un unico file `.scenepack`.
 
-Concetto Andrea Mezzatesta , camezzatesta@gmail.com
+A pet project by Concetto Andrea Mezzatesta , camezzatesta@gmail.com
 
 ## Download
 
@@ -28,8 +28,8 @@ Per lo scenario del tastierista dal vivo con master keyboard, PC anche economico
 - 16 tracce con canale di ricezione (OMNI o 1–16), programma GM (nome visibile nella colonna PRG), bank, volume, pan, send riverbero/chorus e split point sinistro/destro inclusivi (colonne **DA**/**A** nella griglia).
 - Trasposizione a semitoni globale (**Impostazioni → Trasposizione globale**) e per singola traccia (colonna **TRS**): si sommano, intervallo −24..+24 ciascuna. Lo split e i binding NOTE restano sulla nota grezza in ingresso; i `Note Off` rilasciano sempre la nota effettivamente suonata.
 - Per ogni traccia si può abilitare separatamente la ricezione di **sustain (CC 64)**, **modulazione (CC 1)** e **pitch bend**: le opzioni sono le colonne **SUS**, **MOD** e **PB** della griglia **Tracce** e sono attive di default. Disabilitandone una, il canale GM viene riportato a riposo (sustain/modulazione a 0, bend centrato).
-- 32 scene per ogni registrazione con effetti globali per scena. Le vecchie configurazioni a 10 scene vengono ampliate automaticamente: le scene 11–32 partono dai valori predefiniti.
-- **Brano → Crea brano da midi file**: da un file MIDI SMF e da un numero massimo di scene (1–32) crea una nuova registrazione con spartito TXT generato (testi e accordi dal MIDI, accordi calcolati dagli eventi se mancanti) e scene costruite dalla struttura del brano: marker espliciti se presenti, altrimenti euristiche su cambi di accordo, densità, silenzi e program change. Le sezioni eccedenti vengono fuse in ordine fino al limite richiesto; il MIDI non viene riprodotto in sequenza, l'app resta un expander.
+- 16 scene per ogni registrazione con effetti globali per scena. Le vecchie configurazioni a 10 scene vengono ampliate automaticamente: le scene 11–16 partono dai valori predefiniti. I file con 32 scene conservano le prime 16; i binding delle scene 17–32 vengono rimossi.
+- **Brano → Crea brano da midi file**: da un file MIDI SMF o Karaoke (`.mid`, `.midi`, `.smf`, `.kar`) e da un numero massimo di scene (1–16) crea una nuova registrazione con spartito TXT generato (testi e accordi dal MIDI, accordi calcolati dagli eventi se mancanti; le parole `.kar` vengono unite in frasi leggibili) e scene costruite dalla struttura del brano: marker espliciti se presenti, altrimenti euristiche su cambi di accordo, densità, silenzi e program change. Le sezioni eccedenti vengono fuse in ordine fino al limite richiesto; il MIDI non viene riprodotto in sequenza, l'app resta un expander.
 - Spartito PDF, TXT o immagine associato al brano, con cambio pagina MIDI/tasto, zoom e finestra staccabile/schermo intero.
 - Playlist configurabili con navigazione, ciclicità, doppio clic per scegliere un brano e riordino dei brani con i pulsanti **▲**/**▼** della sidebar.
 - Binding configurabili per CC, note, program change e tasti fisici, con MIDI learn e rilevamento conflitti.
@@ -85,7 +85,7 @@ I test del core:
 
 | Azione | MIDI | Tastiera |
 | --- | --- | --- |
-| Scene 1–32, selezione diretta | CC 20–31 / 33–52 | F1–F12, Ctrl+F1–F12, Shift+F1–F8 |
+| Scene 1–16, selezione diretta | CC 20–31 / 33–36 | F1–F12, Ctrl+F1–F4 |
 | Scena avanti/indietro | CC 81 / CC 80 | — |
 | Registrazione avanti/indietro | CC 82 / CC 83 | Ctrl+PgDn / Ctrl+PgUp |
 | Pagina avanti/indietro | CC 84 / CC 85 | PgDn / PgUp |

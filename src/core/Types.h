@@ -8,16 +8,14 @@
 namespace sint {
 
 constexpr int kTracks = 16;
-constexpr int kScenes = 32;
+constexpr int kScenes = 16;
 constexpr int kMaxTranspose = 24;  // semitoni, applicati sommando globale + traccia
-// Selezione diretta scena 1..32: CC 20..31 e CC 33..52. CC 32 (bank LSB) e
+// Selezione diretta scena 1..16: CC 20..31 e CC 33..36. CC 32 (bank LSB) e
 // CC 64 (sustain) non vengono usati per non rubare controlli GM al synth.
 constexpr int sceneCc(int scene) { return scene <= 12 ? 19 + scene : 20 + scene; }
-// F1..F12, Ctrl+F1..F12, Shift+F1..F8 (codici tasto Win32 usati nei binding).
+// F1..F12, Ctrl+F1..F4 (codici tasto Win32 usati nei binding).
 constexpr int sceneKeyCode(int scene) {
-    return scene <= 12 ? 0x70 + scene - 1
-                       : (scene <= 24 ? 0x100 | (0x70 + scene - 13)
-                                      : 0x400 | (0x70 + scene - 25));
+    return scene <= 12 ? 0x70 + scene - 1 : 0x100 | (0x70 + scene - 13);
 }
 
 struct TrackSettings {
@@ -134,9 +132,7 @@ struct AppSettings {
 // Azioni controllabili via MIDI / tasto fisico.
 enum class Action {
     Scene1, Scene2, Scene3, Scene4, Scene5, Scene6, Scene7, Scene8, Scene9, Scene10,
-    Scene11, Scene12, Scene13, Scene14, Scene15, Scene16, Scene17, Scene18, Scene19, Scene20,
-    Scene21, Scene22, Scene23, Scene24, Scene25, Scene26, Scene27, Scene28, Scene29, Scene30,
-    Scene31, Scene32,
+    Scene11, Scene12, Scene13, Scene14, Scene15, Scene16,
     SceneNext, ScenePrev,
     RegistrationNext, RegistrationPrev,
     PlaylistNext, PlaylistPrev,

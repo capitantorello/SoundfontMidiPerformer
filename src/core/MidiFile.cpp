@@ -2,6 +2,7 @@
 
 #include <QByteArray>
 #include <QFile>
+#include <QFileInfo>
 #include <QString>
 
 #include <algorithm>
@@ -266,7 +267,11 @@ bool parseMidiFile(const std::string& path, ParsedMidi* out, std::string* error)
     const std::vector<std::uint8_t> data(
         reinterpret_cast<const std::uint8_t*>(bytes.constData()),
         reinterpret_cast<const std::uint8_t*>(bytes.constData()) + bytes.size());
-    return parseMidiData(data, out, error);
+    const bool ok = parseMidiData(data, out, error);
+    if (ok && out)
+        out->karaoke = QFileInfo(file).suffix().compare(QStringLiteral("kar"),
+                                                        Qt::CaseInsensitive) == 0;
+    return ok;
 }
 
 }  // namespace sint

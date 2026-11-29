@@ -37,17 +37,17 @@ void check(bool condition, const std::string& message) {
 
 void testTypes() {
     check(actionName(Action::Scene1) == "Scena 1", "nome azione Scena 1");
-    check(actionName(Action::Scene32) == "Scena 32", "nome azione Scena 32");
-    check(actionFromName("Scena 32") == Action::Scene32, "azione da nome Scena 32");
+    check(actionName(Action::Scene16) == "Scena 16", "nome azione Scena 16");
+    check(actionFromName("Scena 16") == Action::Scene16, "azione da nome Scena 16");
+    check(!actionFromName("Scena 17").has_value(), "azione Scena 17 rimossa");
     check(actionFromName("Pagina successiva") == Action::PageNext, "azione da nome");
     check(!actionFromName("inesistente").has_value(), "azione sconosciuta");
-    check(allActionNames().size() > 40, "elenco azioni");
-    check(kScenes == 32, "numero scene");
-    check(sceneCc(1) == 20 && sceneCc(12) == 31 && sceneCc(13) == 33 && sceneCc(32) == 52,
+    check(allActionNames().size() > 20, "elenco azioni");
+    check(kScenes == 16, "numero scene");
+    check(sceneCc(1) == 20 && sceneCc(12) == 31 && sceneCc(13) == 33 && sceneCc(16) == 36,
           "CC selezione scena");
     check(sceneKeyCode(1) == 0x70 && sceneKeyCode(12) == 0x7B &&
-              sceneKeyCode(13) == 0x170 && sceneKeyCode(24) == 0x17B &&
-              sceneKeyCode(25) == 0x470 && sceneKeyCode(32) == 0x477,
+              sceneKeyCode(13) == 0x170 && sceneKeyCode(16) == 0x173,
           "codici tasto scene");
     check(clampInt(200, 0, 127) == 127 && clampInt(-5, 0, 127) == 0, "clampInt");
     check(defaultSettings().audio.maxPolyphony == 128, "polifonia predefinita");
@@ -97,9 +97,9 @@ void testJsonRoundTrip() {
     original.registrations[0].scenes[3].tracks[7].receiveSustain = false;
     original.registrations[0].scenes[3].tracks[7].receivePitchBend = false;
     original.registrations[0].scenes[3].tracks[7].receiveModulation = false;
-    original.registrations[0].scenes[31].name = "Scena finale";
-    original.registrations[0].scenes[31].tracks[0].program = 42;
-    original.activeScene = 32;
+    original.registrations[0].scenes[15].name = "Scena finale";
+    original.registrations[0].scenes[15].tracks[0].program = 42;
+    original.activeScene = 16;
     original.bindings.push_back([]() {
         MidiBinding b;
         b.id = 999;
@@ -123,10 +123,10 @@ void testJsonRoundTrip() {
     check(t.transpose == 7, "traspose traccia dopo JSON");
     check(!t.receiveSustain && !t.receivePitchBend && !t.receiveModulation,
           "filtri controlli dopo JSON");
-    check(restored.registrations[0].scenes[31].name == "Scena finale" &&
-              restored.registrations[0].scenes[31].tracks[0].program == 42,
-          "scena 32 dopo JSON");
-    check(restored.activeScene == 32, "scena attiva 32 dopo JSON");
+    check(restored.registrations[0].scenes[15].name == "Scena finale" &&
+              restored.registrations[0].scenes[15].tracks[0].program == 42,
+          "scena 16 dopo JSON");
+    check(restored.activeScene == 16, "scena attiva 16 dopo JSON");
     check(restored.globalTranspose == -5, "traspose globale dopo JSON");
     check(restored.audio.sampleRate == 44100 && restored.audio.api == "WASAPI", "audio dopo JSON");
     check(restored.audio.maxPolyphony == 64, "polifonia dopo JSON");
@@ -231,14 +231,21 @@ void testSceneMigration() {
     regs[0] = reg;
     root.insert(QStringLiteral("registrations"), regs);
     root.insert(QStringLiteral("activeScene"), 99);
-    root.insert(QStringLiteral("bindings"), QJsonArray());
+    QJsonObject obsolete;
+    obsolete.insert(QStringLiteral("id"), 1234);
+    obsolete.insert(QStringLiteral("action"), QStringLiteral("Scena 17"));
+    obsolete.insert(QStringLiteral("triggerType"), QStringLiteral("CC"));
+    obsolete.insert(QStringLiteral("value"), 53);
+    QJsonArray legacyBindings;
+    legacyBindings.append(obsolete);
+    root.insert(QStringLiteral("bindings"), legacyBindings);
 
     AppSettings restored;
     applySettingsJson(root, restored);
     check(restored.activeScene == kScenes, "clamp scena attiva dopo migrazione");
     check(restored.registrations[0].scenes[9].index == 10, "scene vecchie conservate");
-    check(restored.registrations[0].scenes[31].index == 32, "nuove scene aggiunte");
-    check(restored.registrations[0].scenes[31].tracks[0].program == 1,
+    check(restored.registrations[0].scenes[15].index == 16, "nuove scene aggiunte");
+    check(restored.registrations[0].scenes[15].tracks[0].program == 1,
           "nuove scene inizializzate ai default");
     const auto hasBinding = [&restored](const std::string& action, const std::string& type, int value) {
         return std::any_of(restored.bindings.begin(), restored.bindings.end(),
@@ -246,19 +253,22 @@ void testSceneMigration() {
                                return b.action == action && b.triggerType == type && b.value == value;
                            });
     };
-    check(hasBinding("Scena 32", "KEY", sceneKeyCode(32)), "binding tasto scena 32 migrato");
-    check(hasBinding("Scena 32", "CC", sceneCc(32)), "binding CC scena 32 migrato");
+    check(hasBinding("Scena 16", "KEY", sceneKeyCode(16)), "binding tasto scena 16 migrato");
+    check(hasBinding("Scena 16", "CC", sceneCc(16)), "binding CC scena 16 migrato");
     check(hasBinding("Scena 1", "CC", sceneCc(1)), "binding CC scena 1 migrato");
+    check(std::none_of(restored.bindings.begin(), restored.bindings.end(),
+                       [](const MidiBinding& b) { return b.action == "Scena 17"; }),
+          "binding scena obsoleta rimosso");
 
-    // Uno dei profili di test aveva la mappa CC 40..71: va riscritta senza
-    // lasciare il pedale sustain (CC 64) agganciato alla scena 25.
+    // Uno dei profili di test aveva la mappa CC 40..55: va riscritta senza
+    // lasciare il pedale sustain (CC 64) agganciato a una scena.
     QJsonObject interim = settingsToJson(restored);
     QJsonArray interimBindings = interim.value(QStringLiteral("bindings")).toArray();
     for (int i = 0; i < interimBindings.size(); ++i) {
         QJsonObject b = interimBindings.at(i).toObject();
         const auto action = actionFromName(b.value(QStringLiteral("action")).toString().toStdString());
         if (b.value(QStringLiteral("triggerType")).toString() == QStringLiteral("CC") && action &&
-            *action >= Action::Scene1 && *action <= Action::Scene32) {
+            *action >= Action::Scene1 && *action <= Action::Scene16) {
             const int scene = static_cast<int>(*action) - static_cast<int>(Action::Scene1) + 1;
             b.insert(QStringLiteral("value"), 39 + scene);
             interimBindings[i] = b;
@@ -272,8 +282,12 @@ void testSceneMigration() {
             return b.action == action && b.triggerType == "CC" && b.value == value;
         });
     };
-    check(hasFixedBinding("Scena 32", sceneCc(32)), "migrazione CC scena 32");
-    check(!hasFixedBinding("Scena 25", 64), "CC 64 non aggregato a una scena");
+    check(hasFixedBinding("Scena 16", sceneCc(16)), "migrazione CC scena 16");
+    check(!hasFixedBinding("Scena 16", 55), "mappa CC obsoleta riscritta");
+    check(std::none_of(fixed.bindings.begin(), fixed.bindings.end(), [](const MidiBinding& b) {
+              return b.action.rfind("Scena ", 0) == 0 && b.triggerType == "CC" && b.value == 64;
+          }),
+          "CC 64 non aggregato a una scena");
 }
 
 using Bytes = std::vector<std::uint8_t>;
@@ -319,16 +333,30 @@ void pushTrack(Bytes& midi, const Bytes& track) {
     midi.insert(midi.end(), track.begin(), track.end());
 }
 
-std::string makeTestMidi(const QString& path, bool withMarkers = true) {
+std::string makeTestMidi(const QString& path, bool withMarkers = true, bool karaoke = false) {
     Bytes track0;
-    pushMeta(track0, 0, 0x03, "Titolo di prova");
-    if (withMarkers) pushMeta(track0, 0, 0x01, "Cmaj7");
+    long long tick = 0;
+    const auto meta = [&](std::uint8_t type, const std::string& text, long long atTick) {
+        pushMeta(track0, atTick - tick, type, text);
+        tick = atTick;
+    };
+    meta(0x03, "Titolo di prova", 0);
     if (withMarkers) {
-        pushMeta(track0, 0, 0x06, "Intro");
-        pushMeta(track0, 3840, 0x06, "Strofa 1");
-        pushMeta(track0, 3840, 0x06, "Ritornello");
+        meta(0x01, "Cmaj7", 0);
+        meta(0x06, "Intro", 0);
     }
-    pushEvent(track0, 1920, {0xFF, 0x2F, 0x00});
+    if (karaoke) {
+        meta(0x05, "La/", 0);
+        meta(0x05, "la/", 960);
+        meta(0x05, "la", 1920);
+    }
+    if (withMarkers) {
+        meta(0x06, "Strofa 1", 3840);
+        meta(0x06, "Ritornello", 7680);
+        pushEvent(track0, 9600 - tick, {0xFF, 0x2F, 0x00});
+    } else {
+        pushEvent(track0, std::max<long long>(1, 1920 - tick), {0xFF, 0x2F, 0x00});
+    }
 
     Bytes track1;
     pushEvent(track1, 0, {0xC0, 0x00});       // programma GM 1
@@ -397,7 +425,7 @@ void testMidiImport(QTemporaryDir& dir) {
           "una pagina TXT per scena");
     check(result.scoreText.find("Cmaj7") != std::string::npos, "accordo nello spartito generato");
     check(result.scoreText.find("Scena 3") != std::string::npos, "intestazioni scena nello spartito");
-    check(result.scenes[31].name.find("non usata") != std::string::npos,
+    check(result.scenes[15].name.find("non usata") != std::string::npos,
           "scene oltre il limite disabilitate");
 
     MidiImportResult merged;
@@ -418,6 +446,26 @@ void testMidiImport(QTemporaryDir& dir) {
           "etichetta sezione generata senza marker");
     check(!heuristic.sections[0].chords.empty() && heuristic.sections[0].chords[0] == "C",
           "accordo calcolato dalle note del MIDI");
+
+    const QString karPath = QDir(dir.path()).filePath("brano.kar");
+    const std::string karWriteError = makeTestMidi(karPath, true, true);
+    check(karWriteError.empty(), "creazione file .kar di test: " + karWriteError);
+    ParsedMidi karParsed;
+    check(parseMidiFile(karPath.toStdString(), &karParsed, &error), "parser .kar: " + error);
+    check(karParsed.karaoke, "file .kar riconosciuto");
+    MidiImportResult kar;
+    check(importMidiFile(karPath.toStdString(), 3, &kar, &error), "import .kar: " + error);
+    check(kar.scoreText.find("Formato Karaoke (.kar)") != std::string::npos,
+          "nota sul formato karaoke nello spartito");
+    check(kar.scoreText.find("Voce (karaoke): La la la") != std::string::npos,
+          "parole karaoke unite in una frase");
+    check(kar.sections[0].chords.size() == 1 && kar.sections[0].chords[0] == "Cmaj7",
+          "accordo letto anche dal .kar");
+    Registration karReg;
+    check(createRegistrationFromMidi(karPath.toStdString(), 3, &karReg, &error),
+          "creazione registrazione da .kar: " + error);
+    check(karReg.score.has_value() && karReg.score->kind == "TXT",
+          "spartito TXT generato dal .kar");
 
     Registration reg;
     check(createRegistrationFromMidi(path.toStdString(), 3, &reg, &error),

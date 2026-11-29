@@ -22,12 +22,12 @@ Non servono driver ASIO, non serve installare Qt, FluidSynth o altre librerie e 
 | Suonare senza expander hardware | Il PC diventa un expander GM a 16 tracce pilotato dalla master keyboard. |
 | Budget ridotto | Software libero GPLv3, bundled con cinque SoundFont; nessun costo di licenza e nessun acquisto di modulo sonoro. |
 | PC poco potente | SoundFont da 5,7 MB (TimGM6mb) o 20 MB (FluidR3 SF3) per partire; viene caricato solo quello attivo. |
-| Cambi di timbro rapidi | 32 scene per registrazione richiamabili con F1–F12 / Ctrl+F1–F12 / Shift+F1–F8 o CC MIDI. |
+| Cambi di timbro rapidi | 16 scene per registrazione richiamabili con F1–F12 / Ctrl+F1–F4 o CC MIDI. |
 | Split e layer | Ogni traccia ha split sinistro/destro inclusivi e canale MIDI dedicato o OMNI. |
 | Trasposizione | Globale in **Impostazioni** e per traccia (colonna `TRS`), in semitoni −24..+24, sommati tra loro. |
 | Controllo dal vivo | Binding per CC, note, program change e tasti fisici, con MIDI learn. |
 | Spartiti e scaletta | PDF, TXT o immagini associati al brano e playlist navigabili MIDI/tasto. |
-| Brano da un MIDI | **Brano → Crea brano da midi file** genera spartito TXT e scene dai marker/dal contenuto del MIDI, senza sequenziare il file. |
+| Brano da un MIDI | **Brano → Crea brano da midi file** accetta anche `.kar` e genera spartito TXT e scene dai marker/dal contenuto del file, senza sequenziarlo. |
 | Trasportabilità | Un eseguibile unico e file `.scenepack` ZIP con SHA‑256: copi e suoni su un altro PC. |
 | Affidabilità | Panic, note off robusti e cambio dispositivo senza note appese. |
 
@@ -63,15 +63,15 @@ Per suonare in un'altra tonalità senza spostare le mani sullo spartito, imposta
 
 Se una traccia non deve reagire a un controllo — per esempio il pedale sustain sulle percussioni o il pitch bend su un pad — nella griglia **Tracce**, deseleziona `SUS`, `PB` o `MOD`. Le tre opzioni sono attive di default, sono indipendenti e vengono memorizzate nella scena. Disabilitando un controllo mentre era già attivo, il canale GM torna subito a riposo: non restano note sostenute né bend/modulazione "incollati". I binding globali (cambio scena, pagina, ecc.) continuano a funzionare anche se la traccia non riceve il controllo.
 
-Le **32 scene** della registrazione possono rappresentare i brani del set: ogni scena memorizza programmi, volumi, pan, send di riverbero/chorus, split, traspose e filtri di ricezione di ciascuna traccia. Passi da un brano all'altro con F1–F12, Ctrl+F1–F12, Shift+F1–F8 o con i CC dedicati (20–31 e 33–52), senza perdere tempo a richiamare patch. Chi ha un `library.json` vecchio con 10 scene non perde nulla: le scene 11–32 vengono aggiunte con i valori predefiniti.
+Le **16 scene** della registrazione possono rappresentare i brani del set: ogni scena memorizza programmi, volumi, pan, send di riverbero/chorus, split, traspose e filtri di ricezione di ciascuna traccia. Passi da un brano all'altro con F1–F12, Ctrl+F1–F4 o con i CC dedicati (20–31 e 33–36), senza perdere tempo a richiamare patch. Chi ha un `library.json` vecchio con 10 scene non perde nulla: le scene 11–16 vengono aggiunte con i valori predefiniti; un file con 32 scene conserva le prime 16.
 
-Se hai già un file MIDI del brano, puoi usare **Brano → Crea brano da midi file**: scegli il file e il numero massimo di scene. L'app legge testi, marker, accordi e program change, crea uno spartito TXT con una pagina per scena e prepara i timbri GM sui 16 canali. È un punto di partenza rapido per il set: le scene restano modificabili come tutte le altre e il MIDI non viene suonato in automatico.
+Se hai già un file MIDI o Karaoke (`.mid`, `.midi`, `.smf`, `.kar`) del brano, puoi usare **Brano → Crea brano da midi file**: scegli il file e il numero massimo di scene (1–16). L'app legge testi, marker, accordi e program change, unisce le parole karaoke in frasi leggibili, crea uno spartito TXT con una pagina per scena e prepara i timbri GM sui 16 canali. È un punto di partenza rapido per il set: le scene restano modificabili come tutte le altre e il file non viene suonato in automatico.
 
 ## Controlli durante il concerto
 
 | Azione | MIDI | Tastiera |
 | --- | --- | --- |
-| Scena 1–32, selezione diretta | CC 20–31 / 33–52 | F1–F12 / Ctrl+F1–F12 / Shift+F1–F8 |
+| Scena 1–16, selezione diretta | CC 20–31 / 33–36 | F1–F12 / Ctrl+F1–F4 |
 | Scena avanti / indietro | CC 81 / CC 80 | — |
 | Registrazione successiva / precedente | CC 82 / CC 83 | Ctrl+PgDn / Ctrl+PgUp |
 | Pagina spartito avanti / indietro | CC 84 / CC 85 | PgDn / PgUp |

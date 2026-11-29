@@ -221,6 +221,38 @@ std::vector<std::string> parsedChords(const std::vector<MidiMetaText>& texts,
     return result;
 }
 
+bool isLyricMeta(const ParsedMidi& midi, const MidiMetaText& text) {
+    if (text.type == 5) return true;
+    // Nei .kar storici le parole sono spesso nel testo di tipo 1 con il
+    // separatore di pagina '/'.
+    return midi.karaoke && text.type == 1 && text.tick > 0 &&
+           text.text.find('/') != std::string::npos;
+}
+
+std::string karaokeLyrics(const ParsedMidi& midi, long long start, long long end) {
+    std::string joined;
+    for (const MidiMetaText& text : midi.texts) {
+        if (text.tick < start || text.tick >= end || !isLyricMeta(midi, text)) continue;
+        for (unsigned char c : sanitize(text.text))
+            joined.push_back(c == '/' ? ' ' : static_cast<char>(c));
+        joined.push_back(' ');
+    }
+    std::string collapsed;
+    bool pendingSpace = false;
+    for (unsigned char c : joined) {
+        if (std::isspace(c)) {
+            pendingSpace = !collapsed.empty();
+            continue;
+        }
+        if (pendingSpace) {
+            collapsed.push_back(' ');
+            pendingSpace = false;
+        }
+        collapsed.push_back(static_cast<char>(c));
+    }
+    return trim(collapsed);
+}
+
 std::vector<long long> explicitBoundaries(const ParsedMidi& midi, long long lastTick) {
     std::vector<long long> ticks;
     const long long tolerance = std::max<long long>(1, midi.ticksPerQuarter / 4);
@@ -356,8 +388,13 @@ std::vector<MidiSectionInfo> buildSections(const ParsedMidi& midi, int maxScenes
 
 void fillSectionDetails(const ParsedMidi& midi, MidiSectionInfo* section) {
     std::set<std::string> seenTexts;
+    if (midi.karaoke) {
+        const std::string lyrics = karaokeLyrics(midi, section->startTick, section->endTick);
+        if (!lyrics.empty()) section->texts.push_back("Voce (karaoke): " + lyrics);
+    }
     for (const MidiMetaText& text : midi.texts) {
         if (text.tick < section->startTick || text.tick >= section->endTick) continue;
+        if (midi.karaoke && isLyricMeta(midi, text)) continue;
         const std::string line = sanitize(text.text);
         if (line.empty() || text.type == 6 || text.type == 7) continue;
         std::string prefixed = text.type == 3 ? "Traccia: " + line
@@ -483,6 +520,8 @@ void buildScore(const ParsedMidi& midi, const std::vector<MidiSectionInfo>& sect
         if (i == 0) {
             add("Titolo: " + (midi.title.empty() ? "(senza titolo)" : midi.title));
             add("Analisi automatica da MIDI: testi, accordi e struttura del brano.");
+            if (midi.karaoke)
+                add("Formato Karaoke (.kar): le parole dei meta event vengono unite in frasi leggibili.");
         }
         add("Testo: " + (section.texts.empty() ? std::string("(nessun testo nel MIDI)")
                                                : join(section.texts, " | ", 6)));
