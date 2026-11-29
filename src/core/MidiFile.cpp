@@ -6,6 +6,7 @@
 #include <QString>
 
 #include <algorithm>
+#include <cctype>
 #include <cstddef>
 #include <limits>
 
@@ -27,6 +28,30 @@ std::uint16_t be16(const std::vector<std::uint8_t>& data, std::size_t pos) {
 long long addTick(long long tick, long long delta) {
     const long long limit = std::numeric_limits<long long>::max() / 4;
     return tick > limit - delta ? limit : tick + delta;
+}
+
+std::string trimText(const std::string& value) {
+    std::size_t begin = 0;
+    while (begin < value.size() &&
+           std::isspace(static_cast<unsigned char>(value[begin])) != 0) ++begin;
+    std::size_t end = value.size();
+    while (end > begin && std::isspace(static_cast<unsigned char>(value[end - 1])) != 0) --end;
+    return value.substr(begin, end - begin);
+}
+
+bool looksLikeKaraokeText(const MidiMetaText& text) {
+    if (text.type == 5) return true;
+    if (text.type != 1 || text.tick <= 0 || text.text.find('/') == std::string::npos) return false;
+    if (std::none_of(text.text.begin(), text.text.end(), [](unsigned char c) {
+            return std::isalpha(c) != 0;
+        }))
+        return false;
+    const std::string trimmed = trimText(text.text);
+    if (trimmed.empty()) return false;
+    // Le parole dei .kar storici finiscono con '/' oppure concatenano più
+    // frammenti con '/'. Un semplice "C / G" è invece un accordo alternato.
+    return trimmed.back() == '/' ||
+           std::count(trimmed.begin(), trimmed.end(), '/') >= 2;
 }
 
 bool readVarLen(const std::vector<std::uint8_t>& data, std::size_t& pos, std::size_t end,
@@ -199,6 +224,8 @@ bool parseTrack(const std::vector<std::uint8_t>& data, std::size_t begin, std::s
 
 }  // namespace
 
+bool isKaraokeLyricText(const MidiMetaText& text) { return looksLikeKaraokeText(text); }
+
 bool parseMidiData(const std::vector<std::uint8_t>& data, ParsedMidi* out, std::string* error) {
     if (!out) {
         if (error) *error = "destinazione parser mancante";
@@ -253,6 +280,14 @@ bool parseMidiData(const std::vector<std::uint8_t>& data, ParsedMidi* out, std::
         // stato letto invece di buttare via l'intero brano.
         if (error) error->clear();
     }
+    // I testi karaoke non sono esclusivi dei .kar: rileviamo il contenuto anche
+    // nei .mid, senza scambiare gli accordi con slash per lyrics.
+    for (const MidiMetaText& text : out->texts) {
+        if (isKaraokeLyricText(text)) {
+            out->karaoke = true;
+            break;
+        }
+    }
     return true;
 }
 
@@ -268,9 +303,9 @@ bool parseMidiFile(const std::string& path, ParsedMidi* out, std::string* error)
         reinterpret_cast<const std::uint8_t*>(bytes.constData()),
         reinterpret_cast<const std::uint8_t*>(bytes.constData()) + bytes.size());
     const bool ok = parseMidiData(data, out, error);
-    if (ok && out)
-        out->karaoke = QFileInfo(file).suffix().compare(QStringLiteral("kar"),
-                                                        Qt::CaseInsensitive) == 0;
+    if (ok && out && QFileInfo(file).suffix().compare(QStringLiteral("kar"),
+                                                      Qt::CaseInsensitive) == 0)
+        out->karaoke = true;
     return ok;
 }
 
