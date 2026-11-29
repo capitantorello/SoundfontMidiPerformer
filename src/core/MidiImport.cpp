@@ -222,11 +222,16 @@ std::vector<std::string> parsedChords(const std::vector<MidiMetaText>& texts,
 }
 
 bool isLyricMeta(const ParsedMidi& midi, const MidiMetaText& text) {
-    if (text.type == 5) return true;
-    // Nei .kar storici le parole sono spesso nel testo di tipo 1 con il
-    // separatore di pagina '/'.
-    return midi.karaoke && text.type == 1 && text.tick > 0 &&
-           text.text.find('/') != std::string::npos;
+    if (!midi.karaoke) return false;
+    if (isKaraokeLyricText(text)) return true;
+    if (text.type != 1 || text.tick <= 0) return false;
+    // Nelle lyric di tipo 1 l'ultima sillaba spesso non ha il separatore '/'.
+    // In un brano già riconosciuto come karaoke la includiamo, purché non sia
+    // un accordo o un marker: "C / G" resta invece un accordo visibile.
+    if (text.text.find('/') != std::string::npos) return false;
+    const std::string line = sanitize(text.text);
+    if (line.empty() || looksLikeSection(text.text)) return false;
+    return canonicalChord(line).empty();
 }
 
 std::string karaokeLyrics(const ParsedMidi& midi, long long start, long long end) {
@@ -521,7 +526,7 @@ void buildScore(const ParsedMidi& midi, const std::vector<MidiSectionInfo>& sect
             add("Titolo: " + (midi.title.empty() ? "(senza titolo)" : midi.title));
             add("Analisi automatica da MIDI: testi, accordi e struttura del brano.");
             if (midi.karaoke)
-                add("Formato Karaoke (.kar): le parole dei meta event vengono unite in frasi leggibili.");
+                add("Testi karaoke rilevati: le parole dei meta event vengono unite in frasi leggibili.");
         }
         add("Testo: " + (section.texts.empty() ? std::string("(nessun testo nel MIDI)")
                                                : join(section.texts, " | ", 6)));

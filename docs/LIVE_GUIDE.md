@@ -27,7 +27,7 @@ Non servono driver ASIO, non serve installare Qt, FluidSynth o altre librerie e 
 | Trasposizione | Globale in **Impostazioni** e per traccia (colonna `TRS`), in semitoni −24..+24, sommati tra loro. |
 | Controllo dal vivo | Binding per CC, note, program change e tasti fisici, con MIDI learn. |
 | Spartiti e scaletta | PDF, TXT o immagini associati al brano e playlist navigabili MIDI/tasto. |
-| Brano da un MIDI | **Brano → Crea brano da midi file** accetta anche `.kar` e genera spartito TXT e scene dai marker/dal contenuto del file, senza sequenziarlo. |
+| Brano da un MIDI | **Brano → Crea brano da midi file** accetta anche `.kar` e importa i testi karaoke presenti nei `.mid`, generando spartito TXT e scene senza sequenziare il file. |
 | Trasportabilità | Un eseguibile unico e file `.scenepack` ZIP con SHA‑256: copi e suoni su un altro PC. |
 | Affidabilità | Panic, note off robusti e cambio dispositivo senza note appese. |
 

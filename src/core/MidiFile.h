@@ -37,7 +37,7 @@ struct ParsedMidi {
     int format = 0;
     int ticksPerQuarter = 480;
     long long lastTick = 0;
-    bool karaoke = false;  // true per i file .kar (SMF con testi karaoke)
+    bool karaoke = false;  // true se il file è .kar oppure contiene testi karaoke
     std::string title;
     std::vector<MidiNote> notes;
     std::vector<MidiMetaText> texts;
@@ -45,10 +45,16 @@ struct ParsedMidi {
     std::vector<MidiControlChange> controls;
 };
 
+// Riconosce un meta event di testo contenente parole karaoke: type 5, oppure
+// type 1 con il separatore '/' tipico dei .kar storici. Esclude gli accordi
+// scritti con slash (per esempio "C / G"), così un .mid normale non diventa
+// karaoke solo perché contiene un accordo alternato.
+bool isKaraokeLyricText(const MidiMetaText& text);
+
 // Parser SMF format 0/1/2: supporta running status, note on vel=0 come note off,
-// meta event di testo/marker/lyrics e program/control change. I file .kar sono
-// SMF con testi karaoke e vengono riconosciuti dall'estensione. Nessuna
-// dipendenza esterna: il file viene letto una volta e i dati restano in memoria.
+// meta event di testo/marker/lyrics e program/control change. I testi karaoke
+// vengono rilevati dal contenuto (anche nei .mid) o dall'estensione .kar.
+// Nessuna dipendenza esterna: il file viene letto una volta e i dati restano in memoria.
 bool parseMidiFile(const std::string& path, ParsedMidi* out, std::string* error);
 
 }  // namespace sint
