@@ -78,6 +78,15 @@ bool looksLikeSection(const std::string& text) {
     return containsAny(text, keywords) && text.size() <= 80;
 }
 
+// Diritti d'autore e note legali non sono parole della canzone.
+bool isCopyrightText(const std::string& text) {
+    const std::string value = lower(text);
+    return value.find("all rights reserved") != std::string::npos ||
+           value.find("copyright") != std::string::npos ||
+           value.find("(c)") != std::string::npos ||
+           text.find("\xC2\xA9") != std::string::npos;
+}
+
 std::string classifySection(const std::string& text, int index) {
     const std::string value = lower(text);
     const auto has = [&](const std::vector<std::string>& words) { return containsAny(text, words); };
@@ -134,42 +143,62 @@ std::vector<int> activePitchClasses(const ParsedMidi& midi, long long tick, long
     return result;
 }
 
-bool hasPc(const std::vector<int>& pcs, int root, int interval) {
-    return std::find(pcs.begin(), pcs.end(), (root + interval) % 12) != pcs.end();
-}
+// Confronto le note con i template degli accordi più comuni: scegliere la
+// nota più bassa come radice produceva risultati come "Cmaug" su una normale
+// successione di accordi. Il template con più note corrispondenti vince.
+struct ChordTemplate {
+    std::vector<int> intervals;
+    const char* suffix;
+};
 
-std::string chordFromPcs(const std::vector<int>& pcs, int root) {
+std::string chordFromPcs(const std::vector<int>& pcs) {
     static const char* names[12] = {"C", "C#", "D", "D#", "E", "F",
                                     "F#", "G", "G#", "A", "A#", "B"};
+    static const std::vector<ChordTemplate> templates = {
+        {{0, 4, 7}, ""},       {{0, 3, 7}, "m"},      {{0, 4, 7, 10}, "7"},
+        {{0, 3, 7, 10}, "m7"}, {{0, 4, 7, 11}, "maj7"}, {{0, 5, 7}, "sus4"},
+        {{0, 3, 6}, "dim"},    {{0, 4, 8}, "aug"}};
     if (pcs.empty()) return std::string();
-    const bool minor = hasPc(pcs, root, 3) && !hasPc(pcs, root, 4);
-    const bool major = hasPc(pcs, root, 4) && !hasPc(pcs, root, 3);
-    const bool sus = !minor && !major && hasPc(pcs, root, 5);
-    std::string suffix;
-    if (minor) suffix = "m";
-    else if (major) suffix = "";
-    else if (sus) suffix = "sus4";
-    else if (hasPc(pcs, root, 3)) suffix = "m";
-    if (hasPc(pcs, root, 10)) suffix += minor ? "7" : "maj7";
-    else if (hasPc(pcs, root, 11)) suffix += minor ? "maj7" : "7";
-    else if (hasPc(pcs, root, 6) && !hasPc(pcs, root, 7)) suffix += "dim";
-    else if (hasPc(pcs, root, 8) && !hasPc(pcs, root, 7)) suffix += "aug";
-    return std::string(names[root % 12]) + suffix;
+    const std::set<int> present(pcs.begin(), pcs.end());
+
+    int bestScore = -1;
+    int bestRoot = -1;
+    std::size_t bestTemplate = templates.size();
+    for (int root = 0; root < 12; ++root) {
+        for (std::size_t t = 0; t < templates.size(); ++t) {
+            const ChordTemplate& chord = templates[t];
+            std::set<int> wanted;
+            for (int interval : chord.intervals) wanted.insert((root + interval) % 12);
+            int matched = 0;
+            for (int pc : wanted)
+                if (present.count(pc) != 0) ++matched;
+            int extra = 0;
+            for (int pc : present)
+                if (wanted.count(pc) == 0) ++extra;
+            int score = matched * 10 - extra * 2 + (present.count(root) != 0 ? 3 : 0);
+            if (matched < 2) score -= 20;  // una nota sola non basta per un accordo
+            if (score > bestScore) {
+                bestScore = score;
+                bestRoot = root;
+                bestTemplate = t;
+            }
+        }
+    }
+    if (bestRoot < 0 || bestTemplate >= templates.size()) return std::string();
+    return std::string(names[bestRoot]) + templates[bestTemplate].suffix;
 }
 
 std::string computedChord(const ParsedMidi& midi, long long start, long long end) {
-    const long long window = std::max<long long>(1, midi.ticksPerQuarter / 2);
+    const long long window = std::max<long long>(1, midi.ticksPerQuarter / 4);
     std::vector<std::string> chords;
-    const int samples = 4;
+    const int samples = 6;
     for (int i = 0; i < samples; ++i) {
         const long long tick = start + (end - start) * i / samples;
         const std::vector<int> pcs = activePitchClasses(midi, tick, window);
-        if (pcs.empty()) continue;
-        const int root = pcs.front();
-        const std::string chord = chordFromPcs(pcs, root);
+        const std::string chord = chordFromPcs(pcs);
         if (!chord.empty() && (chords.empty() || chords.back() != chord)) chords.push_back(chord);
     }
-    return join(chords, " - ", 6);
+    return join(chords, " - ", 4);
 }
 
 std::string canonicalChord(std::string token) {
@@ -233,7 +262,12 @@ bool isChordText(const std::string& value) {
     return found;
 }
 
-std::vector<std::string> parsedChords(const std::vector<MidiMetaText>& texts,
+bool isLyricMeta(const ParsedMidi& midi, const MidiMetaText& text);
+
+// Solo i meta testo di tipo 1 possono contenere accordi: le lyric (type 5 e
+// quelle karaoke di type 1) non devono mai diventare accordi. Senza questo
+// filtro sillabe come "A" o "E" finivano sulla riga degli accordi.
+std::vector<std::string> parsedChords(const ParsedMidi& midi,
                                       long long start, long long end,
                                       std::vector<long long>* ticks = nullptr) {
     std::vector<std::string> result;
@@ -242,8 +276,10 @@ std::vector<std::string> parsedChords(const std::vector<MidiMetaText>& texts,
         result.push_back(chord);
         if (ticks) ticks->push_back(tick);
     };
-    for (const MidiMetaText& text : texts) {
-        if (text.tick < start || text.tick >= end) continue;
+    for (const MidiMetaText& text : midi.texts) {
+        if (text.tick < start || text.tick >= end || text.type != 1) continue;
+        if (isLyricMeta(midi, text) || looksLikeSection(text.text) ||
+            isCopyrightText(text.text)) continue;
         const std::string line = sanitize(text.text);
         if (isSlashChordText(line)) {
             add(line, text.tick);
@@ -272,7 +308,7 @@ bool isLyricMeta(const ParsedMidi& midi, const MidiMetaText& text) {
     // un accordo o un marker: "C / G" resta invece un accordo visibile.
     if (text.text.find('/') != std::string::npos) return false;
     const std::string line = sanitize(text.text);
-    if (line.empty() || looksLikeSection(text.text)) return false;
+    if (line.empty() || looksLikeSection(text.text) || isCopyrightText(line)) return false;
     return canonicalChord(line).empty();
 }
 
@@ -285,9 +321,11 @@ std::string karaokeLyrics(const ParsedMidi& midi, long long start, long long end
         if (text.tick < start || text.tick >= end || !isLyricMeta(midi, text)) continue;
         if (firstTick && *firstTick < 0) *firstTick = text.tick;
         if (lastTick) *lastTick = text.tick;
-        for (unsigned char c : sanitize(text.text))
-            joined.push_back(c == '/' ? ' ' : static_cast<char>(c));
-        joined.push_back(' ');
+        const std::string syllable = sanitize(text.text);
+        const bool wordEnd = syllable.find('/') != std::string::npos;
+        for (unsigned char c : syllable)
+            if (c != '/') joined.push_back(static_cast<char>(c));  // sillabe si attaccano
+        if (wordEnd) joined.push_back(' ');  // '/' segna la fine della parola
     }
     std::string collapsed;
     bool pendingSpace = false;
@@ -438,6 +476,29 @@ std::vector<MidiSectionInfo> buildSections(const ParsedMidi& midi, int maxScenes
     return sections;
 }
 
+// Spezza una frase lunga in righe di parole intere. Ogni riga riceve un
+// intervallo di tick proporzionale, così gli accordi restano allineati.
+std::vector<std::string> splitLyricLines(const std::string& text, std::size_t maxChars) {
+    std::vector<std::string> result;
+    std::string line;
+    std::size_t pos = 0;
+    while (pos < text.size()) {
+        while (pos < text.size() && std::isspace(static_cast<unsigned char>(text[pos]))) ++pos;
+        const std::size_t begin = pos;
+        while (pos < text.size() && !std::isspace(static_cast<unsigned char>(text[pos]))) ++pos;
+        if (begin == pos) break;
+        const std::string word = text.substr(begin, pos - begin);
+        if (!line.empty() && line.size() + 1 + word.size() > maxChars) {
+            result.push_back(line);
+            line.clear();
+        }
+        if (!line.empty()) line.push_back(' ');
+        line += word;
+    }
+    if (!line.empty()) result.push_back(line);
+    return result;
+}
+
 void fillSectionDetails(const ParsedMidi& midi, MidiSectionInfo* section) {
     // Nessuna deduplicazione: le frasi ripetute (es. il ritornello) fanno
     // parte della canzone e devono restare tutte nello spartito.
@@ -447,9 +508,18 @@ void fillSectionDetails(const ParsedMidi& midi, MidiSectionInfo* section) {
         const std::string lyrics = karaokeLyrics(midi, section->startTick, section->endTick,
                                                  &first, &last);
         if (!lyrics.empty()) {
-            section->texts.push_back(lyrics);
-            section->textStartTicks.push_back(first >= 0 ? first : section->startTick);
-            section->textEndTicks.push_back(std::max(last + 1, section->startTick + 1));
+            const long long startTick = first >= 0 ? first : section->startTick;
+            const long long endTick = std::max(last + 1, startTick + 1);
+            const std::vector<std::string> lines = splitLyricLines(lyrics, 100);
+            const long long span = endTick - startTick;
+            const std::size_t count = std::max<std::size_t>(1, lines.size());
+            for (std::size_t i = 0; i < lines.size(); ++i) {
+                section->texts.push_back(lines[i]);
+                section->textStartTicks.push_back(startTick + span * static_cast<long long>(i) /
+                                                  static_cast<long long>(count));
+                section->textEndTicks.push_back(startTick + span * static_cast<long long>(i + 1) /
+                                                static_cast<long long>(count));
+            }
         }
     }
     // I prefissi eventualmente presenti nel MIDI non devono finire nello
@@ -460,7 +530,7 @@ void fillSectionDetails(const ParsedMidi& midi, MidiSectionInfo* section) {
         if (midi.karaoke && isLyricMeta(midi, text)) continue;
         std::string line = sanitize(text.text);
         if (line.empty() || text.type == 3 || text.type == 6 || text.type == 7) continue;
-        if (looksLikeSection(text.text)) continue;
+        if (isCopyrightText(line) || looksLikeSection(text.text)) continue;
         if (isChordText(line)) continue;  // gli accordi hanno una riga dedicata
         const std::string lowered = lower(line);
         for (const std::string& prefix : prefixes) {
@@ -475,7 +545,7 @@ void fillSectionDetails(const ParsedMidi& midi, MidiSectionInfo* section) {
         section->textEndTicks.push_back(text.tick + 1);
     }
     std::vector<long long> chordTicks;
-    section->chords = parsedChords(midi.texts, section->startTick, section->endTick, &chordTicks);
+    section->chords = parsedChords(midi, section->startTick, section->endTick, &chordTicks);
     if (section->chords.empty()) {
         const std::string computed = computedChord(midi, section->startTick, section->endTick);
         if (!computed.empty()) {

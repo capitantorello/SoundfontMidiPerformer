@@ -133,7 +133,9 @@ ScorePane::ScorePane(QWidget* parent) : QWidget(parent), pdf_(this) {
     view_ = new QLabel(this);
     view_->setFont(QFont(QStringLiteral("Consolas"), 10));
     view_->setWordWrap(true);
-    view_->setAlignment(Qt::AlignCenter);
+    // Il testo e gli accordi allineati devono partire sempre dalla stessa
+    // colonna: centrare il blocco <pre> spostava ogni riga in modo diverso.
+    view_->setAlignment(Qt::AlignLeft | Qt::AlignTop);
     view_->setBackgroundRole(QPalette::Window);
     view_->setAutoFillBackground(true);
     view_->setText(QStringLiteral("Nessuno spartito associato — scegli un file dal Brano"));
