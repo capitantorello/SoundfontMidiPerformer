@@ -380,7 +380,7 @@ std::string makeTestMidi(const QString& path, bool withMarkers = true, bool kara
                          bool alignedChords = false,
                          const std::string& longText = std::string(),
                          bool joinedSyllables = false, bool singleLetterLyrics = false,
-                         bool copyrightText = false) {
+                         bool copyrightText = false, bool spacedSyllables = false) {
     Bytes track0;
     long long tick = 0;
     const auto meta = [&](std::uint8_t type, const std::string& text, long long atTick) {
@@ -414,6 +414,14 @@ std::string makeTestMidi(const QString& path, bool withMarkers = true, bool kara
     if (copyrightText) {
         meta(0x01, "All rights reserved", 0);
         meta(0x01, "(C)1996 Edirol Italy", 0);
+    }
+    if (spacedSyllables) {
+        meta(0x01, "Allrightsreserved", 0);  // copyright senza spazi, come nei .kar
+        meta(0x05, "Mi ", 0);
+        meta(0x05, "al", 480);
+        meta(0x05, "zo ", 960);
+        meta(0x05, "e ", 1440);
+        meta(0x05, "fuori ", 1920);
     }
     if (joinedSyllables) {
         meta(0x05, "Mi/", 0);
@@ -591,6 +599,21 @@ void testMidiImport(QTemporaryDir& dir) {
     check(syllables.scoreText.find("rights reserved") == std::string::npos &&
               syllables.scoreText.find("Edirol") == std::string::npos,
           "testo legale escluso dallo spartito");
+
+    // Nei .kar reali le parole non usano '/': gli spazi sono dentro i meta
+    // event e il testo legale arriva senza spazi.
+    const QString spacedPath = QDir(dir.path()).filePath("brano_con_sillabe_spaziate.mid");
+    const std::string spacedWriteError = makeTestMidi(
+        spacedPath, true, false, false, false, false, std::string(), false, false, false, true);
+    check(spacedWriteError.empty(), "creazione MIDI con sillabe spaziate: " + spacedWriteError);
+    MidiImportResult spaced;
+    check(importMidiFile(spacedPath.toStdString(), 3, &spaced, &error),
+          "import MIDI con sillabe spaziate: " + error);
+    checkEssentialScore(spaced.scoreText, "MIDI con sillabe spaziate");
+    check(spaced.scoreText.find("Mi alzo e fuori") != std::string::npos,
+          "spazi originali delle sillabe preservati");
+    check(spaced.scoreText.find("Allrightsreserved") == std::string::npos,
+          "copyright compatto escluso dallo spartito");
 
     // Le sillabe di una lettera non devono diventare accordi.
     const QString lettersPath = QDir(dir.path()).filePath("brano_con_sillabe_a_e.mid");
