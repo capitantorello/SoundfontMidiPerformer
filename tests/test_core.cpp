@@ -380,7 +380,8 @@ std::string makeTestMidi(const QString& path, bool withMarkers = true, bool kara
                          bool alignedChords = false,
                          const std::string& longText = std::string(),
                          bool joinedSyllables = false, bool singleLetterLyrics = false,
-                         bool copyrightText = false, bool spacedSyllables = false) {
+                         bool copyrightText = false, bool spacedSyllables = false,
+                         bool lineBreaks = false) {
     Bytes track0;
     long long tick = 0;
     const auto meta = [&](std::uint8_t type, const std::string& text, long long atTick) {
@@ -422,6 +423,13 @@ std::string makeTestMidi(const QString& path, bool withMarkers = true, bool kara
         meta(0x05, "zo ", 960);
         meta(0x05, "e ", 1440);
         meta(0x05, "fuori ", 1920);
+    }
+    if (lineBreaks) {
+        meta(0x05, "All rights reserved\n", 0);  // copyright dentro le lyric
+        meta(0x05, "Mi ", 0);
+        meta(0x05, "alzo\n", 480);
+        meta(0x05, "e ", 960);
+        meta(0x05, "fuori\n", 1440);
     }
     if (joinedSyllables) {
         meta(0x05, "Mi/", 0);
@@ -614,6 +622,23 @@ void testMidiImport(QTemporaryDir& dir) {
           "spazi originali delle sillabe preservati");
     check(spaced.scoreText.find("Allrightsreserved") == std::string::npos,
           "copyright compatto escluso dallo spartito");
+
+    // I ritorni a capo presenti nei meta event vanno rispettati, e il
+    // copyright può trovarsi dentro le lyric stesse.
+    const QString breaksPath = QDir(dir.path()).filePath("brano_con_a_capo.mid");
+    const std::string breaksWriteError = makeTestMidi(
+        breaksPath, true, false, false, false, false, std::string(), false, false, false,
+        false, true);
+    check(breaksWriteError.empty(), "creazione MIDI con a capo: " + breaksWriteError);
+    MidiImportResult breaks;
+    check(importMidiFile(breaksPath.toStdString(), 3, &breaks, &error),
+          "import MIDI con a capo: " + error);
+    checkEssentialScore(breaks.scoreText, "MIDI con a capo");
+    check(breaks.scoreText.find("Mi alzo\n") != std::string::npos &&
+              breaks.scoreText.find("e fuori\n") != std::string::npos,
+          "a capo originali preservati nello spartito");
+    check(breaks.scoreText.find("rights reserved") == std::string::npos,
+          "copyright nelle lyric escluso dallo spartito");
 
     // Le sillabe di una lettera non devono diventare accordi.
     const QString lettersPath = QDir(dir.path()).filePath("brano_con_sillabe_a_e.mid");
