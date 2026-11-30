@@ -130,6 +130,7 @@ QJsonObject trackJson(const TrackSettings& t) {
     o["receiveSustain"] = t.receiveSustain;
     o["receivePitchBend"] = t.receivePitchBend;
     o["receiveModulation"] = t.receiveModulation;
+    o["hold"] = t.hold;
     return o;
 }
 
@@ -153,6 +154,8 @@ TrackSettings trackFromJson(const QJsonObject& o) {
     t.receiveSustain = jsonBool(o, "receiveSustain", t.receiveSustain);
     t.receivePitchBend = jsonBool(o, "receivePitchBend", t.receivePitchBend);
     t.receiveModulation = jsonBool(o, "receiveModulation", t.receiveModulation);
+    // Le configurazioni storiche non avevano l'hold: resta disattivato.
+    t.hold = jsonBool(o, "hold", t.hold);
     return t;
 }
 

@@ -90,11 +90,12 @@ Tabella compatta a 16 righe con colonne:
 | SUS | checkbox | Ricevi sustain (CC 64); attiva di default |
 | PB | checkbox | Ricevi pitch bend; attiva di default |
 | MOD | checkbox | Ricevi modulazione (CC 1); attiva di default |
+| HOLD | checkbox | Hold tipo lower: la nota/acordo resta sonoro dopo il rilascio; il nuovo accordo lo sostituisce; disattivata di default |
 | DETT | pulsante | Apre/chiude "Avanzate" |
 
 **Avanzate (traccia selezionata):** `bankMSB`, `bankLSB`, `expression`; il pulsante `Tutta la tastiera` riporta a `0–127` le colonne `DA`/`A` della riga selezionata e mostra l'anteprima dell'intervallo. Lo split filtra la nota **suonata**: il traspose non sposta la zona della tastiera.
 
-Le colonne `SUS`, `PB` e `MOD` sono indipendenti per ogni traccia e vengono salvate con la scena. Se disabiliti un controllo mentre era attivo, il canale GM di quella traccia torna a riposo (pedale e modulazione a 0, bend centrato); i binding globali continuano a ricevere i messaggi MIDI normalmente.
+Le colonne `SUS`, `PB`, `MOD` e `HOLD` sono indipendenti per ogni traccia e vengono salvate con la scena. Con `HOLD` attivo puoi anche usare le azioni `Hold traccia 1..16` dalla tabella Controlli per attivarlo/disattivarlo via MIDI o tasto. Se disabiliti un controllo mentre era attivo, il canale GM di quella traccia torna a riposo (pedale e modulazione a 0, bend centrato); i binding globali continuano a ricevere i messaggi MIDI normalmente.
 
 In basso: `Reverbero: on/off + tipo [Small room|Large room|Hall|Plate]` e `Chorus: on/off + profondità [1|2|3]`.
 

@@ -55,6 +55,7 @@ private:
     std::array<QCheckBox*, kTracks> receiveSustain_{};
     std::array<QCheckBox*, kTracks> receivePitchBend_{};
     std::array<QCheckBox*, kTracks> receiveModulation_{};
+    std::array<QCheckBox*, kTracks> hold_{};
     std::array<TrackSettings, kTracks> cached_;
 
     QSpinBox* bankMsb_ = nullptr;

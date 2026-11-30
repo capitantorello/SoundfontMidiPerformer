@@ -12,6 +12,9 @@ std::string actionName(Action a) {
     const int value = static_cast<int>(a);
     if (value >= static_cast<int>(Action::Scene1) && value <= static_cast<int>(Action::Scene16))
         return "Scena " + std::to_string(value - static_cast<int>(Action::Scene1) + 1);
+    if (value >= static_cast<int>(Action::HoldTrack1) &&
+        value <= static_cast<int>(Action::HoldTrack16))
+        return "Hold traccia " + std::to_string(value - static_cast<int>(Action::HoldTrack1) + 1);
     switch (a) {
         case Action::SceneNext: return "Scena successiva";
         case Action::ScenePrev: return "Scena precedente";
@@ -30,7 +33,8 @@ std::string actionName(Action a) {
 }
 
 std::optional<Action> actionFromName(const std::string& name) {
-    for (int i = static_cast<int>(Action::Scene1); i <= static_cast<int>(Action::ToggleScore); ++i) {
+    for (int i = static_cast<int>(Action::Scene1);
+         i <= static_cast<int>(Action::HoldTrack16); ++i) {
         auto a = static_cast<Action>(i);
         if (actionName(a) == name) return a;
     }
@@ -39,9 +43,17 @@ std::optional<Action> actionFromName(const std::string& name) {
 
 std::vector<std::string> allActionNames() {
     std::vector<std::string> out;
-    for (int i = static_cast<int>(Action::Scene1); i <= static_cast<int>(Action::ToggleScore); ++i)
+    for (int i = static_cast<int>(Action::Scene1);
+         i <= static_cast<int>(Action::HoldTrack16); ++i)
         out.push_back(actionName(static_cast<Action>(i)));
     return out;
+}
+
+int holdTrackFromAction(Action a) {
+    const int value = static_cast<int>(a);
+    if (value < static_cast<int>(Action::HoldTrack1) ||
+        value > static_cast<int>(Action::HoldTrack16)) return 0;
+    return value - static_cast<int>(Action::HoldTrack1) + 1;
 }
 
 std::string makeUuid() {

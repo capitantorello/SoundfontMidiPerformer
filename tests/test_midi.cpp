@@ -102,6 +102,45 @@ void testControlFilters() {
     check(!acceptsPitchBend(t), "pitch bend disabilitato");
 }
 
+void testHoldTracker() {
+    HoldTracker hold;
+    check(!hold.hasHeld(0), "hold disattivato all'inizio");
+
+    // Un accordo di tre note resta trattenuto dopo i Note Off.
+    check(hold.noteOn(0, 0, 60, 48).empty(), "prima nota non rilascia nulla");
+    hold.noteOn(0, 0, 64, 52);
+    hold.noteOn(0, 0, 67, 55);
+    check(hold.hasHeld(0), "accordo trattenuto");
+    int played = -1;
+    check(hold.noteOff(0, 0, 60, &played) && played == 48,
+          "Note Off trattenuto restituisce la nota suonata");
+    check(hold.noteOff(0, 0, 64) && hold.noteOff(0, 0, 67), "tutte le note trattenute");
+    check(hold.hasHeld(0), "l'accordo resta attivo dopo il rilascio");
+    check(hold.noteOff(0, 0, 60), "Note Off ripetuto resta trattenuto");
+
+    // Il nuovo accordo sostituisce quello vecchio: vengono restituite le tre
+    // note da rilasciare prima di suonare la prima nota del nuovo accordo.
+    const auto old = hold.noteOn(0, 0, 60, 60);
+    check(old.size() == 3, "nuovo accordo rilascia tre note vecchie");
+    check(old[0].rawNote == 60 && old[0].playedNote == 48 &&
+              old[1].rawNote == 64 && old[2].rawNote == 67,
+          "note vecchie restituite con nota grezza e suonata");
+    hold.noteOn(0, 0, 64, 64);
+    check(hold.takeHeld(0).size() == 2, "takeHeld restituisce il nuovo accordo");
+    check(!hold.hasHeld(0), "takeHeld svuota la traccia");
+
+    // Le tracce sono indipendenti e il canale fa da chiave.
+    hold.noteOn(0, 1, 60, 60);
+    hold.noteOn(1, 1, 60, 60);
+    check(!hold.noteOff(0, 0, 60), "canale diverso non rilascia l'hold");
+    check(hold.noteOff(0, 1, 60), "canale corretto rilascia l'hold");
+    check(hold.hasHeld(1), "altra traccia non è stata toccata");
+    hold.clearTrack(1);
+    check(!hold.hasHeld(1), "clearTrack mirato");
+    hold.clearAll();
+    check(!hold.hasHeld(0), "clearAll");
+}
+
 }  // namespace
 
 int main() {
@@ -110,6 +149,7 @@ int main() {
     testNoteTracker();
     testTransposedNoteOff();
     testControlFilters();
+    testHoldTracker();
     if (failures == 0) std::cout << "Tutti i test MIDI sono passati.\n";
     return failures == 0 ? 0 : 1;
 }

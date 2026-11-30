@@ -319,6 +319,7 @@ bool AudioEngine::recreateSynth(int sampleRate, std::string* error) {
     synthSampleRate_ = sampleRate;
     soundFontId_ = -1;
     activeNotes_.clearAll();  // il vecchio synth (e le sue voci) non esiste più
+    holdNotes_.clearAll();
     reloadFontSlots();
     for (const auto& slot : fontSlots_) {
         if (slot.sfontId != FLUID_FAILED) { soundFontId_ = slot.sfontId; break; }
@@ -354,8 +355,15 @@ void AudioEngine::updateState(const Scene& scene, const std::vector<MidiBinding>
                 fluid_synth_cc(synth_, i, 1, 0);
             if (before.receivePitchBend && !after.receivePitchBend)
                 fluid_synth_pitch_bend(synth_, i, 8192);
+            // Hold: il rilascio delle note latched avviene nel thread audio,
+            // così non corre con l'elaborazione dei messaggi MIDI.
+            if (before.hold &&
+                (!after.hold || holdNeedsRelease(before, after, old->globalTranspose,
+                                                  next->globalTranspose)))
+                holdReleaseMask_.fetch_or(std::uint32_t(1) << i, std::memory_order_acq_rel);
         }
     }
+    if (!audioRunning_) drainHoldReleases();
 }
 
 void AudioEngine::panic() {
@@ -366,11 +374,40 @@ void AudioEngine::panic() {
 
 void AudioEngine::applyPanic() {
     activeNotes_.clearAll();
+    holdNotes_.clearAll();
     if (!synth_) return;
     for (int ch = 0; ch < kTracks; ++ch) {
         fluid_synth_all_notes_off(synth_, ch);
         fluid_synth_all_sounds_off(synth_, ch);
     }
+}
+
+void AudioEngine::releaseHeldNote(int track, const HeldNote& note) {
+    if (track < 0 || track >= kTracks) return;
+    int played = note.playedNote;
+    if (!activeNotes_.noteOff(track, note.channel, note.rawNote, &played))
+        played = note.playedNote;
+    if (synth_) fluid_synth_noteoff(synth_, track, played);
+}
+
+void AudioEngine::releaseHeldNotes(int track) {
+    for (const HeldNote& note : holdNotes_.takeHeld(track)) releaseHeldNote(track, note);
+}
+
+void AudioEngine::drainHoldReleases() {
+    const std::uint32_t mask = holdReleaseMask_.exchange(0, std::memory_order_acq_rel);
+    for (int i = 0; i < kTracks; ++i)
+        if (mask & (std::uint32_t(1) << i)) releaseHeldNotes(i);
+}
+
+bool AudioEngine::holdNeedsRelease(const TrackSettings& before, const TrackSettings& after,
+                                   int oldGlobalTranspose, int newGlobalTranspose) {
+    return before.enabled != after.enabled ||
+           before.receiveChannel != after.receiveChannel ||
+           before.splitLeft != after.splitLeft || before.splitRight != after.splitRight ||
+           before.transpose + oldGlobalTranspose != after.transpose + newGlobalTranspose ||
+           before.bankMSB != after.bankMSB || before.bankLSB != after.bankLSB ||
+           before.program != after.program;
 }
 
 bool AudioEngine::popControl(ControlEvent& event) { return controlQueue_.pop(event); }
@@ -407,6 +444,10 @@ void AudioEngine::processMidi(const MidiEvent& e) {
     if (noteOff) {
         for (int i = 0; i < kTracks; ++i) {
             int playedNote = e.data1;
+            // Con l'hold attivo il Note Off viene "mangiato": la nota resta
+            // sonora e il prossimo accordo sostituirà il gruppo trattenuto.
+            if (st->tracks[i].hold && holdNotes_.noteOff(i, channel, e.data1, &playedNote))
+                continue;
             // La chiave è la nota grezza in ingresso: il rilascio usa la nota
             // effettiva memorizzata all'Note On, anche se il traspose è cambiato.
             if (activeNotes_.noteOff(i, channel, e.data1, &playedNote))
@@ -445,6 +486,13 @@ void AudioEngine::processMidi(const MidiEvent& e) {
                 if (noteInRange(t, e.data1)) {
                     const int played = clampInt(e.data1 + st->globalTranspose + t.transpose,
                                                 0, 127);
+                    if (t.hold) {
+                        // Nuovo accordo: prima rilascia quello trattenuto.
+                        for (const HeldNote& old : holdNotes_.noteOn(i, channel, e.data1, played))
+                            releaseHeldNote(i, old);
+                    } else if (holdNotes_.hasHeld(i)) {
+                        releaseHeldNotes(i);
+                    }
                     fluid_synth_noteon(synth_, i, played, e.data2);
                     activeNotes_.noteOn(i, channel, e.data1, played);
                 }
@@ -454,6 +502,7 @@ void AudioEngine::processMidi(const MidiEvent& e) {
                 if (e.data1 == 120 || e.data1 == 123) {
                     fluid_synth_all_notes_off(synth_, i);
                     activeNotes_.clearTrack(i);
+                    holdNotes_.clearTrack(i);
                 } else if (e.data1 == 121) {
                     fluid_synth_cc(synth_, i, 7, t.volume);
                     fluid_synth_cc(synth_, i, 10, static_cast<int>((t.pan + 63) * 127.0 / 126.0));
@@ -485,6 +534,7 @@ int AudioEngine::audioCallback(void* out, void* in, unsigned int frames, double,
     (void)in;
     if (!self || !out) return 0;
     if (self->panicRequested_.exchange(false, std::memory_order_acq_rel)) self->applyPanic();
+    self->drainHoldReleases();
     MidiEvent event;
     while (self->midiQueue_.pop(event)) self->processMidi(event);
     self->render(static_cast<float*>(out), frames);

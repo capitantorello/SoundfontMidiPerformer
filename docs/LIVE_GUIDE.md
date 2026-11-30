@@ -63,6 +63,8 @@ Per suonare in un'altra tonalità senza spostare le mani sullo spartito, imposta
 
 Se una traccia non deve reagire a un controllo — per esempio il pedale sustain sulle percussioni o il pitch bend su un pad — nella griglia **Tracce**, deseleziona `SUS`, `PB` o `MOD`. Le tre opzioni sono attive di default, sono indipendenti e vengono memorizzate nella scena. Disabilitando un controllo mentre era già attivo, il canale GM torna subito a riposo: non restano note sostenute né bend/modulazione "incollati". I binding globali (cambio scena, pagina, ecc.) continuano a funzionare anche se la traccia non riceve il controllo.
 
+La colonna `HOLD` riproduce, traccia per traccia, l'hold della parte **lower** di una tastiera arranger: suoni un accordo con la mano sinistra, lo rilasci e continua a suonare; appena suoni l'accordo successivo il vecchio si spegne e subentra il nuovo. È utile per bassi/comp di una traccia dedicate "a sinistra". Le note trattenute vengono rilasciate anche se disattivi `HOLD`, cambi scena o premi Esc. Nella scheda **Controlli** puoi associare le azioni `Hold traccia 1..16` a un CC o a un tasto per comandarlo a pedale senza andare nel pannello.
+
 Le **16 scene** della registrazione possono rappresentare i brani del set: ogni scena memorizza programmi, volumi, pan, send di riverbero/chorus, split, traspose e filtri di ricezione di ciascuna traccia. Passi da un brano all'altro con F1–F12, Ctrl+F1–F4 o con i CC dedicati (20–31 e 33–36), senza perdere tempo a richiamare patch. Chi ha un `library.json` vecchio con 10 scene non perde nulla: le scene 11–16 vengono aggiunte con i valori predefiniti; un file con 32 scene conserva le prime 16.
 
 Se hai già un file MIDI o Karaoke (`.mid`, `.midi`, `.smf`, `.kar`) del brano, puoi usare **Brano → Crea brano da midi file**: scegli il file e il numero massimo di scene (1–16). L'app legge testi, marker, accordi e program change, unisce le parole karaoke in frasi leggibili, prepara i timbri GM sui 16 canali e crea un unico spartito TXT con solo testi e accordi: la riga degli accordi è allineata sopra le parole del testo, senza intestazioni di sezione o righe vuote. È un punto di partenza rapido per il set: le scene restano modificabili come tutte le altre e il file non viene suonato in automatico.
@@ -77,6 +79,7 @@ Se hai già un file MIDI o Karaoke (`.mid`, `.midi`, `.smf`, `.kar`) del brano, 
 | Pagina spartito avanti / indietro | CC 84 / CC 85 | PgDn / PgUp |
 | Playlist avanti / indietro | CC 86 / CC 87 | Ctrl+Alt+PgDn / Ctrl+PgUp |
 | Panic, all notes off | CC 120 | Esc |
+| Hold traccia 1–16 (toggle) | da assegnare | da assegnare |
 
 Queste mappe sono predefinite, ma non obbligatorie: nella scheda **Controlli** puoi riscriverle o usare il **MIDI learn** per assegnare i pulsanti fisici della tua master keyboard. Il programma segnala anche i conflitti tra due regole sullo stesso trigger.
 
