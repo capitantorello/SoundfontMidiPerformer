@@ -78,12 +78,19 @@ bool looksLikeSection(const std::string& text) {
     return containsAny(text, keywords) && text.size() <= 80;
 }
 
-// Diritti d'autore e note legali non sono parole della canzone.
+// Diritti d'autore e note legali non sono parole della canzone. Il testo dei
+// MIDI karaoke arriva spesso senza spazi ("Allrightsreserved"), quindi la
+// ricerca avviene su una versione compatta e senza punteggiatura.
 bool isCopyrightText(const std::string& text) {
-    const std::string value = lower(text);
-    return value.find("all rights reserved") != std::string::npos ||
-           value.find("copyright") != std::string::npos ||
-           value.find("(c)") != std::string::npos ||
+    const std::string lowered = lower(text);
+    std::string compact;
+    for (unsigned char c : lowered)
+        if (std::isalnum(c)) compact.push_back(static_cast<char>(c));
+    return compact.find("allrightsreserved") != std::string::npos ||
+           (compact.find("rights") != std::string::npos &&
+            compact.find("reserved") != std::string::npos) ||
+           compact.find("copyright") != std::string::npos ||
+           lowered.find("(c)") != std::string::npos ||
            text.find("\xC2\xA9") != std::string::npos;
 }
 
@@ -184,21 +191,59 @@ std::string chordFromPcs(const std::vector<int>& pcs) {
             }
         }
     }
-    if (bestRoot < 0 || bestTemplate >= templates.size()) return std::string();
+    // Un accordo deve essere sorretto da almeno tre note del template: con
+    // due note qualunque il risultato era solo rumore ("Cm", "C#maj7", ...).
+    if (bestRoot < 0 || bestTemplate >= templates.size() || bestScore < 30)
+        return std::string();
     return std::string(names[bestRoot]) + templates[bestTemplate].suffix;
 }
 
+// Inferenza dagli attacchi delle note: una nota sola (la melodia) non crea un
+// accordo. Vengono tenuti gli accordi che durano di più, al massimo quattro,
+// ordinati però secondo la posizione musicale in cui compaiono.
 std::string computedChord(const ParsedMidi& midi, long long start, long long end) {
-    const long long window = std::max<long long>(1, midi.ticksPerQuarter / 4);
-    std::vector<std::string> chords;
-    const int samples = 6;
-    for (int i = 0; i < samples; ++i) {
-        const long long tick = start + (end - start) * i / samples;
-        const std::vector<int> pcs = activePitchClasses(midi, tick, window);
-        const std::string chord = chordFromPcs(pcs);
-        if (!chord.empty() && (chords.empty() || chords.back() != chord)) chords.push_back(chord);
+    struct Candidate {
+        std::string name;
+        long long first = 0;
+        long long duration = 0;
+    };
+    std::map<long long, std::vector<int>> onsets;
+    for (const MidiNote& note : midi.notes) {
+        if (note.startTick < start || note.startTick >= end) continue;
+        onsets[note.startTick].push_back(note.note % 12);
     }
-    return join(chords, " - ", 4);
+    std::vector<Candidate> candidates;
+    for (auto it = onsets.begin(); it != onsets.end(); ++it) {
+        const long long tick = it->first;
+        auto nextIt = it;
+        ++nextIt;
+        const long long next = nextIt != onsets.end() ? nextIt->first : end;
+        const std::vector<int>& onsetPcs = it->second;
+        std::set<int> pcs(onsetPcs.begin(), onsetPcs.end());
+        for (const MidiNote& note : midi.notes)
+            if (note.startTick <= tick && note.endTick >= tick) pcs.insert(note.note % 12);
+        const std::string chord = chordFromPcs(std::vector<int>(pcs.begin(), pcs.end()));
+        if (chord.empty()) continue;
+        auto found = std::find_if(candidates.begin(), candidates.end(),
+                                  [&](const Candidate& c) { return c.name == chord; });
+        if (found == candidates.end()) {
+            candidates.push_back({chord, tick, 0});
+            found = candidates.end() - 1;
+        }
+        found->duration += std::max<long long>(1, next - tick);
+    }
+    std::sort(candidates.begin(), candidates.end(), [](const Candidate& a, const Candidate& b) {
+        if (a.duration != b.duration) return a.duration > b.duration;
+        return a.first < b.first;
+    });
+    if (candidates.size() > 4) candidates.resize(4);
+    std::sort(candidates.begin(), candidates.end(), [](const Candidate& a, const Candidate& b) {
+        return a.first < b.first;
+    });
+    std::vector<std::string> names;
+    for (const Candidate& chord : candidates)
+        if (names.empty() || names.back() != chord.name) names.push_back(chord.name);
+    return join(names, " - ", names.size());
 }
 
 std::string canonicalChord(std::string token) {
@@ -314,29 +359,79 @@ bool isLyricMeta(const ParsedMidi& midi, const MidiMetaText& text) {
 
 std::string karaokeLyrics(const ParsedMidi& midi, long long start, long long end,
                           long long* firstTick = nullptr, long long* lastTick = nullptr) {
-    if (firstTick) *firstTick = -1;
-    if (lastTick) *lastTick = -1;
-    std::string joined;
+    struct Syllable {
+        long long tick = 0;
+        std::string text;  // spazi iniziali/finali conservati: segnano le parole
+    };
+    std::vector<Syllable> items;
     for (const MidiMetaText& text : midi.texts) {
         if (text.tick < start || text.tick >= end || !isLyricMeta(midi, text)) continue;
-        if (firstTick && *firstTick < 0) *firstTick = text.tick;
-        if (lastTick) *lastTick = text.tick;
-        const std::string syllable = sanitize(text.text);
-        const bool wordEnd = syllable.find('/') != std::string::npos;
-        for (unsigned char c : syllable)
-            if (c != '/') joined.push_back(static_cast<char>(c));  // sillabe si attaccano
-        if (wordEnd) joined.push_back(' ');  // '/' segna la fine della parola
+        std::string raw;
+        for (unsigned char c : text.text)
+            raw.push_back(c == '\r' || c == '\n' || c == '\t' ? ' ' : static_cast<char>(c));
+        items.push_back({text.tick, raw});
     }
+    if (items.empty()) return std::string();
+
+    // Se il file non usa '/' né spazi, un intervallo molto più lungo del
+    // normale tra due sillabe segnala comunque l'inizio di una nuova parola.
+    std::vector<long long> gaps;
+    for (std::size_t i = 1; i < items.size(); ++i)
+        gaps.push_back(items[i].tick - items[i - 1].tick);
+    long long medianGap = 0;
+    if (!gaps.empty()) {
+        std::vector<long long> sorted = gaps;
+        std::sort(sorted.begin(), sorted.end());
+        medianGap = sorted[sorted.size() / 2];
+    }
+
+    std::string joined;
+    for (std::size_t i = 0; i < items.size(); ++i) {
+        if (firstTick && *firstTick < 0) *firstTick = items[i].tick;
+        if (lastTick) *lastTick = items[i].tick;
+        const std::string& raw = items[i].text;
+        std::size_t begin = 0;
+        std::size_t last = raw.size();
+        while (begin < last && std::isspace(static_cast<unsigned char>(raw[begin]))) ++begin;
+        while (last > begin && std::isspace(static_cast<unsigned char>(raw[last - 1]))) --last;
+        const bool wordStart = begin > 0;
+        const bool wordEnd = last < raw.size();
+        bool slash = false;
+        std::string syllable;
+        bool pendingSpace = false;
+        for (std::size_t p = begin; p < last; ++p) {
+            const unsigned char c = static_cast<unsigned char>(raw[p]);
+            if (c == '/') {
+                slash = true;
+            } else if (std::isspace(c)) {
+                pendingSpace = !syllable.empty();
+            } else {
+                if (pendingSpace) {
+                    syllable.push_back(' ');
+                    pendingSpace = false;
+                }
+                syllable.push_back(static_cast<char>(c));
+            }
+        }
+        if (syllable.empty()) continue;
+        if (i > 0 && medianGap > 0 && !wordStart &&
+            items[i].tick - items[i - 1].tick > 2 * medianGap)
+            joined.push_back(' ');
+        if (wordStart && !joined.empty() && joined.back() != ' ') joined.push_back(' ');
+        joined += syllable;
+        if (wordEnd || slash) joined.push_back(' ');
+    }
+
     std::string collapsed;
-    bool pendingSpace = false;
+    bool pending = false;
     for (unsigned char c : joined) {
         if (std::isspace(c)) {
-            pendingSpace = !collapsed.empty();
+            pending = !collapsed.empty();
             continue;
         }
-        if (pendingSpace) {
+        if (pending) {
             collapsed.push_back(' ');
-            pendingSpace = false;
+            pending = false;
         }
         collapsed.push_back(static_cast<char>(c));
     }
