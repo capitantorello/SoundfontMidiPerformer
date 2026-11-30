@@ -36,6 +36,7 @@ Il successo è misurabile con: latenza MIDI→audio entro la soglia definita in 
 | A11 | **Creazione da MIDI**: la voce `Crea brano da midi file` produce una Registrazione con spartito TXT e snapshot di scena; **non** trasforma l'app in un sequencer e non riproduce il file in sequenza. | Confermata dall'utente |
 | A12 | **Testi Karaoke**: `.kar` è uno SMF con testi (meta type 1 con separatori `/` e/o type 5), ma gli stessi testi possono comparire in qualsiasi `.mid`; vengono rilevati dal contenuto e le parole unite in frasi leggibili nello spartito generato. Un testo con un solo `/` e senza separatore finale (per esempio `C / G`) resta un accordo, non una lyric; l'ultima sillaba senza `/` viene comunque inclusa quando il brano è già riconosciuto come karaoke. Non viene aggiunto alcun sequencer. | Assunzione documentata |
 | A13 | **Riduzione a 16 scene**: le configurazioni con 32 scene conservano le prime 16; i binding delle scene 17–32 vengono rimossi e le azioni corrispondenti non sono più disponibili. | Confermata dall'utente |
+| A14 | **Hold per traccia**: come la funzione Hold della parte lower delle tastiere arranger. Con hold attivo le note suonate restano sonore dopo il rilascio; la prima nota successiva al rilascio rilascia il gruppo precedente e ne inizia uno nuovo; le note suonate senza rilascio si aggiungono allo stesso gruppo. Disattivando hold, cambiando scena/impostazioni che interessano le note o premendo Panic le note trattenute vengono rilasciate. Il flag è indipendente per ogni traccia e disattivato di default. | Confermata dall'utente |
 
 ---
 
@@ -77,7 +78,7 @@ Ogni requisito è scritto in forma verificabile. "Deve" = obbligatorio per la pr
 ### F4 — Ingresso MIDI come expander
 
 - **F4.1** Deve essere possibile selezionare un dispositivo MIDI di input (o "qualsiasi dispositivo").
-- **F4.2** Ogni messaggio MIDI in ingresso deve essere indirizzato alle tracce compatibili per canale e per range di split (§ F9), con routing determinato prima della sintesi. Un `Note On` con velocity 0 e un messaggio con running status devono essere normalizzati a `Note Off`. Il rilascio va alle sole tracce che avevano avviato quella nota (canale MIDI compreso), anche se split, canale di ricezione o flag `enabled` cambiano dopo: nessuna nota può restare appesa. Un binding con "consume" non può impedire il rilascio della nota. Panic, cambio dispositivo audio, ricreazione del synth e cambio scena azzerano le note attive.
+- **F4.2** Ogni messaggio MIDI in ingresso deve essere indirizzato alle tracce compatibili per canale e per range di split (§ F9), con routing determinato prima della sintesi. Un `Note On` con velocity 0 e un messaggio con running status devono essere normalizzati a `Note Off`. Il rilascio va alle sole tracce che avevano avviato quella nota (canale MIDI compreso), anche se split, canale di ricezione o flag `enabled` cambiano dopo: nessuna nota può restare appesa. Un binding con "consume" non può impedire il rilascio della nota. Con l'hold attivo su una traccia (§ A14) il Note Off di quella traccia viene trattenuto e la nota resta sonora: il gruppo precedente viene rilasciato solo quando arriva una nuova nota dopo il rilascio, quando l'hold viene disattivato o quando cambiano le impostazioni che interessano la nota. Panic, cambio dispositivo audio, ricreazione del synth e cambio scena azzerano le note attive e quelle trattenute.
 - **F4.3** Deve essere mostrato un indicatore di attività MIDI (lampada che lampeggia al messaggio ricevuto) e un contatore messaggi/s per diagnostica.
 - **F4.4** I messaggi MIDI che corrispondono a un binding di controllo (§ F7) devono essere consumati dalla logica di controllo e **non** instradati al synth, salvo il flag "passa al synth" del singolo binding.
 - **F4.5** I messaggi di clock, transport e SysEx devono essere ignorati dal motore sonoro (GM puro), ma disponibili come sorgente per i binding se implementabili senza SysEx.
@@ -113,7 +114,7 @@ Ogni requisito è scritto in forma verificabile. "Deve" = obbligatorio per la pr
 
 ### F7 — Binding MIDI e tasti fisici
 
-- **F7.1** Deve esistere una tabella di **azioni** includente almeno: `Scena 1..16`, `Scena successiva`, `Scena precedente`, `Registrazione successiva`, `Registrazione precedente`, `Registrazione N`, `Playlist successiva`, `Playlist precedente`, `Pagina successiva`, `Pagina precedente`, `Pagina N`, `Panic (all notes off)`, `Mostra/Nascondi spartito`.
+- **F7.1** Deve esistere una tabella di **azioni** includente almeno: `Scena 1..16`, `Scena successiva`, `Scena precedente`, `Registrazione successiva`, `Registrazione precedente`, `Registrazione N`, `Playlist successiva`, `Playlist precedente`, `Pagina successiva`, `Pagina precedente`, `Pagina N`, `Panic (all notes off)`, `Mostra/Nascondi spartito`, `Hold traccia 1..16` (toggle dell'hold della singola traccia, senza binding predefiniti).
 - **F7.2** Ogni azione deve poter essere associata a uno o più trigger tra: Nota MIDI (con filtro canale "qualsiasi" o 1–16), Control Change (con soglia/configurazione valore), Program Change, e tasto fisico Windows.
 - **F7.3** Deve essere disponibile una modalità "impara": l'utente seleziona un'azione, preme un tasto o invia un messaggio MIDI e il binding viene registrato automaticamente.
 - **F7.4** In caso di binding multipli sulla stessa azione valgono tutti; in caso di conflitto tra azioni diverse, ha priorità il binding con l'ID più basso (ordinamento esplicito in UI) e deve essere mostrato un avviso di conflitto.
@@ -231,7 +232,8 @@ TrackSettings {
   transpose: -24..24,                      // semitoni della singola traccia
   receiveSustain: bool (default true),     // CC 64
   receivePitchBend: bool (default true),   // messaggi 0xE0
-  receiveModulation: bool (default true)   // CC 1
+  receiveModulation: bool (default true),  // CC 1
+  hold: bool (default false)               // latch note/acordo come lower arranger
 }
 
 ScoreRef {

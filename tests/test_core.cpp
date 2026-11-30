@@ -42,7 +42,14 @@ void testTypes() {
     check(!actionFromName("Scena 17").has_value(), "azione Scena 17 rimossa");
     check(actionFromName("Pagina successiva") == Action::PageNext, "azione da nome");
     check(!actionFromName("inesistente").has_value(), "azione sconosciuta");
-    check(allActionNames().size() > 20, "elenco azioni");
+    check(actionName(Action::HoldTrack1) == "Hold traccia 1", "nome azione Hold 1");
+    check(actionName(Action::HoldTrack16) == "Hold traccia 16", "nome azione Hold 16");
+    check(actionFromName("Hold traccia 8") == Action::HoldTrack8, "azione Hold da nome");
+    check(holdTrackFromAction(Action::HoldTrack1) == 1 &&
+              holdTrackFromAction(Action::HoldTrack16) == 16 &&
+              holdTrackFromAction(Action::Panic) == 0,
+          "conversione azione Hold → traccia");
+    check(allActionNames().size() > 40, "elenco azioni con Hold");
     check(kScenes == 16, "numero scene");
     check(sceneCc(1) == 20 && sceneCc(12) == 31 && sceneCc(13) == 33 && sceneCc(16) == 36,
           "CC selezione scena");
@@ -51,6 +58,8 @@ void testTypes() {
           "codici tasto scene");
     check(clampInt(200, 0, 127) == 127 && clampInt(-5, 0, 127) == 0, "clampInt");
     check(defaultSettings().audio.maxPolyphony == 128, "polifonia predefinita");
+    check(!defaultSettings().registrations[0].scenes[0].tracks[0].hold,
+          "hold disattivato di default");
     check(defaultSettings().globalTranspose == 0, "traspose globale predefinito");
     check(defaultSettings().registrations[0].scenes[0].tracks[0].transpose == 0,
           "traspose traccia predefinito");
@@ -99,6 +108,7 @@ void testJsonRoundTrip() {
     original.registrations[0].scenes[3].tracks[7].receiveSustain = false;
     original.registrations[0].scenes[3].tracks[7].receivePitchBend = false;
     original.registrations[0].scenes[3].tracks[7].receiveModulation = false;
+    original.registrations[0].scenes[3].tracks[7].hold = true;
     original.registrations[0].scenes[15].name = "Scena finale";
     original.registrations[0].scenes[15].tracks[0].program = 42;
     original.activeScene = 16;
@@ -127,6 +137,7 @@ void testJsonRoundTrip() {
     check(t.transpose == 7, "traspose traccia dopo JSON");
     check(!t.receiveSustain && !t.receivePitchBend && !t.receiveModulation,
           "filtri controlli dopo JSON");
+    check(t.hold, "hold dopo JSON");
     check(restored.registrations[0].scenes[15].name == "Scena finale" &&
               restored.registrations[0].scenes[15].tracks[0].program == 42,
           "scena 16 dopo JSON");
@@ -155,6 +166,7 @@ void testJsonRoundTrip() {
     check(legacyTrack.receiveSustain && legacyTrack.receivePitchBend &&
               legacyTrack.receiveModulation,
           "flag assenti mantengono il comportamento storico");
+    check(!legacyTrack.hold, "hold assente resta disattivato");
 }
 
 void testZip(QTemporaryDir& dir) {
@@ -179,6 +191,7 @@ void testPack(QTemporaryDir& dir) {
     settings.globalTranspose = 3;
     r.scenes[0].tracks[0].transpose = -2;
     r.scenes[0].tracks[0].receiveSustain = false;
+    r.scenes[0].tracks[0].hold = true;
     const QString scorePath = QDir(dir.path()).filePath("score.txt");
     QFile f(scorePath);
     check(f.open(QIODevice::WriteOnly | QIODevice::Truncate), "creazione file spartito di test");
@@ -213,6 +226,8 @@ void testPack(QTemporaryDir& dir) {
           "traspose traccia preservato nel pack");
     check(!imported.registrations[1].scenes[0].tracks[0].receiveSustain,
           "filtro sustain preservato nel pack");
+    check(imported.registrations[1].scenes[0].tracks[0].hold,
+          "hold preservato nel pack");
     check(imported.globalTranspose == 0, "traspose globale non importato dal pack");
     check(imported.registrations[1].score.has_value(), "spartito importato");
     const QString extracted = QString::fromStdString(imported.registrations[1].score->path);

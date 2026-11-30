@@ -20,7 +20,7 @@ TracksPane::TracksPane(QWidget* parent) : QWidget(parent) {
     auto* root = new QVBoxLayout(this);
     root->setContentsMargins(4, 4, 4, 4);
 
-    table_ = new QTableWidget(kTracks, 15, this);
+    table_ = new QTableWidget(kTracks, 16, this);
     table_->setHorizontalHeaderLabels({QStringLiteral("#"), QStringLiteral("ON"),
                                        QStringLiteral("CH"), QStringLiteral("TRS"),
                                        QStringLiteral("PRG"), QStringLiteral("VOL"),
@@ -28,7 +28,7 @@ TracksPane::TracksPane(QWidget* parent) : QWidget(parent) {
                                        QStringLiteral("CHR"), QStringLiteral("DA"),
                                        QStringLiteral("A"), QStringLiteral("SUS"),
                                        QStringLiteral("PB"), QStringLiteral("MOD"),
-                                       QStringLiteral("DETT")});
+                                       QStringLiteral("HOLD"), QStringLiteral("DETT")});
     table_->horizontalHeaderItem(9)->setToolTip(
         QStringLiteral("Split da: nota MIDI minima suonata che raggiunge la traccia (inclusiva)"));
     table_->horizontalHeaderItem(10)->setToolTip(
@@ -36,6 +36,8 @@ TracksPane::TracksPane(QWidget* parent) : QWidget(parent) {
     table_->horizontalHeaderItem(11)->setToolTip(QStringLiteral("Ricevi sustain (CC 64)"));
     table_->horizontalHeaderItem(12)->setToolTip(QStringLiteral("Ricevi pitch bend"));
     table_->horizontalHeaderItem(13)->setToolTip(QStringLiteral("Ricevi modulazione (CC 1)"));
+    table_->horizontalHeaderItem(14)->setToolTip(QStringLiteral(
+        "Hold tipo lower: le note restano suonate dopo il rilascio; un nuovo accordo le sostituisce"));
     table_->verticalHeader()->setVisible(false);
     table_->horizontalHeader()->setStretchLastSection(false);
     table_->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -108,13 +110,18 @@ TracksPane::TracksPane(QWidget* parent) : QWidget(parent) {
         receiveSustain_[row]->setToolTip(QStringLiteral("Ricevi il pedale sustain (CC 64) su questa traccia"));
         receivePitchBend_[row]->setToolTip(QStringLiteral("Ricevi i messaggi Pitch Bend su questa traccia"));
         receiveModulation_[row]->setToolTip(QStringLiteral("Ricevi la modulazione (CC 1) su questa traccia"));
+        hold_[row] = new QCheckBox(this);
+        hold_[row]->setToolTip(QStringLiteral(
+            "Hold della parte lower: suona un accordo, lo rilasci e resta attivo; "
+            "il prossimo accordo lo sostituisce"));
         table_->setCellWidget(row, 11, receiveSustain_[row]);
         table_->setCellWidget(row, 12, receivePitchBend_[row]);
         table_->setCellWidget(row, 13, receiveModulation_[row]);
+        table_->setCellWidget(row, 14, hold_[row]);
 
         auto* details = new QTableWidgetItem(QStringLiteral("..."));
         details->setFlags(Qt::ItemIsEnabled);
-        table_->setItem(row, 14, details);
+        table_->setItem(row, 15, details);
 
         connect(enabled_[row], &QCheckBox::toggled, this, &TracksPane::emitChanged);
         connect(channels_[row], qOverload<int>(&QComboBox::currentIndexChanged),
@@ -130,6 +137,7 @@ TracksPane::TracksPane(QWidget* parent) : QWidget(parent) {
         connect(receiveSustain_[row], &QCheckBox::toggled, this, &TracksPane::emitChanged);
         connect(receivePitchBend_[row], &QCheckBox::toggled, this, &TracksPane::emitChanged);
         connect(receiveModulation_[row], &QCheckBox::toggled, this, &TracksPane::emitChanged);
+        connect(hold_[row], &QCheckBox::toggled, this, &TracksPane::emitChanged);
         connect(splitFrom_[row], qOverload<int>(&QComboBox::currentIndexChanged), this,
                 [this, row](int) { onSplitChanged(row, splitFrom_[row]); });
         connect(splitTo_[row], qOverload<int>(&QComboBox::currentIndexChanged), this,
@@ -139,8 +147,8 @@ TracksPane::TracksPane(QWidget* parent) : QWidget(parent) {
     // Tutte le colonne possono essere ridimensionate dall'utente.
     table_->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
     const int widths[] = {24, 32, 54, 46, 130, 70, 70, 40, 40,
-                          60, 60, 36, 36, 38, 26};
-    for (int col = 0; col < 15; ++col) table_->setColumnWidth(col, widths[col]);
+                          60, 60, 36, 36, 38, 44, 26};
+    for (int col = 0; col < 16; ++col) table_->setColumnWidth(col, widths[col]);
     connect(table_, &QTableWidget::cellClicked, this, &TracksPane::onSelectionChanged);
     root->addWidget(table_, 1);
 
@@ -219,7 +227,7 @@ void TracksPane::setTracks(const std::array<TrackSettings, kTracks>& tracks) {
         QSignalBlocker b4(volumes_[i]), b5(pans_[i]), b6(reverb_[i]), b7(chorus_[i]);
         QSignalBlocker b8(transposes_[i]), b9(splitFrom_[i]), b10(splitTo_[i]);
         QSignalBlocker b11(receiveSustain_[i]), b12(receivePitchBend_[i]),
-            b13(receiveModulation_[i]);
+            b13(receiveModulation_[i]), b14(hold_[i]);
         enabled_[i]->setChecked(t.enabled);
         channels_[i]->setCurrentIndex(channels_[i]->findData(t.receiveChannel));
         transposes_[i]->setValue(clampInt(t.transpose, -kMaxTranspose, kMaxTranspose));
@@ -236,6 +244,7 @@ void TracksPane::setTracks(const std::array<TrackSettings, kTracks>& tracks) {
         receiveSustain_[i]->setChecked(t.receiveSustain);
         receivePitchBend_[i]->setChecked(t.receivePitchBend);
         receiveModulation_[i]->setChecked(t.receiveModulation);
+        hold_[i]->setChecked(t.hold);
     }
     onSelectionChanged();
     updating_ = false;
@@ -269,6 +278,7 @@ std::array<TrackSettings, kTracks> TracksPane::tracks() const {
         t.receiveSustain = receiveSustain_[i]->isChecked();
         t.receivePitchBend = receivePitchBend_[i]->isChecked();
         t.receiveModulation = receiveModulation_[i]->isChecked();
+        t.hold = hold_[i]->isChecked();
     }
     const int row = clampInt(selectedRow_, 0, kTracks - 1);
     result[row].bankMSB = bankMsb_->value();

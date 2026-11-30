@@ -35,6 +35,9 @@ struct TrackSettings {
     bool receiveSustain = true;    // CC 64
     bool receivePitchBend = true;  // messaggi 0xE0
     bool receiveModulation = true; // CC 1
+    // Hold tipo "lower" delle tastiere arranger: le note suonate restano
+    // attive dopo il rilascio; un nuovo accordo sostituisce il precedente.
+    bool hold = false;
 };
 
 struct GlobalFx {
@@ -137,12 +140,17 @@ enum class Action {
     RegistrationNext, RegistrationPrev,
     PlaylistNext, PlaylistPrev,
     PageNext, PagePrev, PageFirst, PageLast,
-    Panic, ToggleScore
+    Panic, ToggleScore,
+    HoldTrack1, HoldTrack2, HoldTrack3, HoldTrack4, HoldTrack5, HoldTrack6,
+    HoldTrack7, HoldTrack8, HoldTrack9, HoldTrack10, HoldTrack11, HoldTrack12,
+    HoldTrack13, HoldTrack14, HoldTrack15, HoldTrack16
 };
 
 std::string actionName(Action a);
 std::optional<Action> actionFromName(const std::string& name);
 std::vector<std::string> allActionNames();
+// 1..16 per le azioni Hold track, 0 per tutte le altre.
+int holdTrackFromAction(Action a);
 
 std::string makeUuid();
 int clampInt(int v, int lo, int hi);

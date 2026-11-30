@@ -470,6 +470,18 @@ void MainWindow::dispatchAction(int action) {
         setActiveScene(value - static_cast<int>(Action::Scene1) + 1, true);
         return;
     }
+    const int holdTrack = holdTrackFromAction(a);
+    if (holdTrack > 0) {
+        Registration* r = currentRegistration();
+        if (!r) return;
+        auto& track = r->scenes[clampInt(settings_.activeScene, 1, kScenes) - 1]
+                          .tracks[holdTrack - 1];
+        track.hold = !track.hold;
+        refreshTracks();
+        applySceneToEngine();
+        scheduleSave();
+        return;
+    }
     switch (a) {
         case Action::SceneNext: setActiveScene(settings_.activeScene + 1, true); break;
         case Action::ScenePrev: setActiveScene(settings_.activeScene - 1, true); break;

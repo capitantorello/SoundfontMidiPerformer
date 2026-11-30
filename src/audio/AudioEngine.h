@@ -79,6 +79,11 @@ private:
     void render(float* out, unsigned int frames);
     void applyPanic();
     void applyStateToSynth(const EngineState& st);
+    void releaseHeldNote(int track, const HeldNote& note);
+    void releaseHeldNotes(int track);
+    void drainHoldReleases();
+    static bool holdNeedsRelease(const TrackSettings& before, const TrackSettings& after,
+                                 int oldGlobalTranspose, int newGlobalTranspose);
     void reloadFontSlots();
     bool recreateSynth(int sampleRate, std::string* error);
 
@@ -103,6 +108,10 @@ private:
     SpscQueue<MidiEvent, 256> learnQueue_;  // copia per il MIDI learn della UI
     SpscQueue<ControlEvent, 256> controlQueue_;
     NoteTracker activeNotes_;
+    HoldTracker holdNotes_;
+    // Bit per traccia: il main thread chiede al thread audio di rilasciare le
+    // note in hold quando il flag viene disattivato o la scena cambia.
+    std::atomic<std::uint32_t> holdReleaseMask_{0};
     std::uint8_t lastMidiStatus_ = 0;  // Running status, scritto solo dal callback MIDI
     std::atomic<bool> panicRequested_{false};
     std::atomic<int> midiMessages_{0};

@@ -118,4 +118,83 @@ private:
     std::array<std::array<int, 128>, kTracks> playedNote_;
 };
 
+struct HeldNote {
+    int channel = 0;     // canale MIDI che ha suonato la nota
+    int rawNote = 0;     // nota in ingresso (chiave per NoteTracker)
+    int playedNote = 0;  // nota effettiva inviata al synth
+};
+
+// Hold delle parti "lower" delle tastiere arranger: le note restano sonore
+// dopo il Note Off. La prima nota dopo il rilascio sostituisce l'accordo
+// precedente; le note successive senza rilascio si aggiungono allo stesso
+// accordo. Lo stato è per traccia.
+class HoldTracker {
+public:
+    HoldTracker() { clearAll(); }
+
+    // Registra una nuova nota e restituisce le note del gruppo precedente da
+    // rilasciare prima di suonarla (chiamare solo se l'hold è attivo).
+    std::vector<HeldNote> noteOn(int track, int channel, int rawNote, int playedNote) {
+        std::vector<HeldNote> previous;
+        if (!valid(track, rawNote)) return previous;
+        if (released_[track] || heldCount_[track] == 0) {
+            for (int note = 0; note < 128; ++note) {
+                if (heldChannel_[track][note] >= 0)
+                    previous.push_back({heldChannel_[track][note], note, heldPlayed_[track][note]});
+            }
+            clearTrack(track);
+        }
+        heldChannel_[track][rawNote] = channel;
+        heldPlayed_[track][rawNote] = validNote(playedNote) ? playedNote : rawNote;
+        ++heldCount_[track];
+        released_[track] = false;
+        return previous;
+    }
+
+    // true = nota trattenuta: il Note Off non deve raggiungere il synth.
+    bool noteOff(int track, int channel, int rawNote, int* played = nullptr) {
+        if (!valid(track, rawNote)) return false;
+        if (heldChannel_[track][rawNote] != channel) return false;
+        if (played) *played = heldPlayed_[track][rawNote];
+        released_[track] = true;
+        return true;
+    }
+
+    // Restituisce e dimentica tutte le note trattenute della traccia.
+    std::vector<HeldNote> takeHeld(int track) {
+        std::vector<HeldNote> result;
+        if (track < 0 || track >= kTracks) return result;
+        for (int note = 0; note < 128; ++note) {
+            if (heldChannel_[track][note] >= 0)
+                result.push_back({heldChannel_[track][note], note, heldPlayed_[track][note]});
+        }
+        clearTrack(track);
+        return result;
+    }
+
+    void clearTrack(int track) {
+        if (!validTrack(track)) return;
+        heldChannel_[track].fill(-1);
+        heldPlayed_[track].fill(-1);
+        heldCount_[track] = 0;
+        released_[track] = false;
+    }
+
+    void clearAll() {
+        for (int track = 0; track < kTracks; ++track) clearTrack(track);
+    }
+
+    bool hasHeld(int track) const { return validTrack(track) && heldCount_[track] > 0; }
+
+private:
+    static bool validTrack(int track) { return track >= 0 && track < kTracks; }
+    static bool validNote(int note) { return note >= 0 && note < 128; }
+    static bool valid(int track, int note) { return validTrack(track) && validNote(note); }
+
+    std::array<std::array<int, 128>, kTracks> heldChannel_;
+    std::array<std::array<int, 128>, kTracks> heldPlayed_;
+    std::array<int, kTracks> heldCount_{};
+    std::array<bool, kTracks> released_{};
+};
+
 }  // namespace sint
