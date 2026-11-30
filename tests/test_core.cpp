@@ -378,7 +378,9 @@ void pushTrack(Bytes& midi, const Bytes& track) {
 std::string makeTestMidi(const QString& path, bool withMarkers = true, bool karaoke = false,
                          bool karaokeText = false, bool slashChord = false,
                          bool alignedChords = false,
-                         const std::string& longText = std::string()) {
+                         const std::string& longText = std::string(),
+                         bool joinedSyllables = false, bool singleLetterLyrics = false,
+                         bool copyrightText = false) {
     Bytes track0;
     long long tick = 0;
     const auto meta = [&](std::uint8_t type, const std::string& text, long long atTick) {
@@ -409,6 +411,21 @@ std::string makeTestMidi(const QString& path, bool withMarkers = true, bool kara
     }
     if (slashChord) meta(0x01, "C / G", 1920);
     if (!longText.empty()) meta(0x01, longText, 960);
+    if (copyrightText) {
+        meta(0x01, "All rights reserved", 0);
+        meta(0x01, "(C)1996 Edirol Italy", 0);
+    }
+    if (joinedSyllables) {
+        meta(0x05, "Mi/", 0);
+        meta(0x05, "al", 480);
+        meta(0x05, "zo/", 960);
+        meta(0x05, "e", 1440);
+    }
+    if (singleLetterLyrics) {
+        meta(0x05, "A/", 0);
+        meta(0x05, "E/", 480);
+        meta(0x01, "Am", 960);
+    }
     if (withMarkers) {
         meta(0x06, "Strofa 1", 3840);
         meta(0x06, "Ritornello", 7680);
@@ -556,6 +573,40 @@ void testMidiImport(QTemporaryDir& dir) {
     checkEssentialScore(aligned.scoreText, "MIDI con accordi allineati");
     check(aligned.scoreText.find("Cmaj7 G\nLa la la la\n") != std::string::npos,
           "accordi allineati alle parole del testo");
+
+    // Le lyric karaoke sono sillabe: '/' chiude la parola, le altre sillabe
+    // vanno attaccate. Le note legali non fanno parte del testo.
+    const QString syllablesPath = QDir(dir.path()).filePath("brano_con_sillabe.mid");
+    const std::string syllablesWriteError = makeTestMidi(
+        syllablesPath, true, false, false, false, false, std::string(), true, false, true);
+    check(syllablesWriteError.empty(), "creazione MIDI con sillabe: " + syllablesWriteError);
+    MidiImportResult syllables;
+    check(importMidiFile(syllablesPath.toStdString(), 3, &syllables, &error),
+          "import MIDI con sillabe: " + error);
+    checkEssentialScore(syllables.scoreText, "MIDI con sillabe karaoke");
+    check(syllables.scoreText.find("Mi alzo e") != std::string::npos,
+          "sillabe karaoke unite in parole");
+    check(syllables.scoreText.find("Mi al zo") == std::string::npos,
+          "nessuno spazio tra le sillabe della stessa parola");
+    check(syllables.scoreText.find("rights reserved") == std::string::npos &&
+              syllables.scoreText.find("Edirol") == std::string::npos,
+          "testo legale escluso dallo spartito");
+
+    // Le sillabe di una lettera non devono diventare accordi.
+    const QString lettersPath = QDir(dir.path()).filePath("brano_con_sillabe_a_e.mid");
+    const std::string lettersWriteError = makeTestMidi(
+        lettersPath, true, false, false, false, false, std::string(), false, true);
+    check(lettersWriteError.empty(), "creazione MIDI con sillabe A/E: " + lettersWriteError);
+    MidiImportResult letters;
+    check(importMidiFile(lettersPath.toStdString(), 3, &letters, &error),
+          "import MIDI con sillabe A/E: " + error);
+    check(letters.scoreText.find("A E\n") != std::string::npos,
+          "sillabe A/E restano nel testo");
+    const auto& letterChords = letters.sections[0].chords;
+    check(std::find(letterChords.begin(), letterChords.end(), "Am") != letterChords.end() &&
+              std::find(letterChords.begin(), letterChords.end(), "A") == letterChords.end() &&
+              std::find(letterChords.begin(), letterChords.end(), "E") == letterChords.end(),
+          "sillabe A/E non lette come accordi");
 
     // Una frase lunga più di 100 caratteri deve arrivare intera nel TXT: il
     // taglio eventuale è solo un a capo visivo, non una perdita di testo.
