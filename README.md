@@ -33,7 +33,7 @@ Per lo scenario del tastierista dal vivo con master keyboard, PC anche economico
 - **Brano → Crea brano da midi file**: da un file MIDI SMF o Karaoke (`.mid`, `.midi`, `.smf`, `.kar`) e da un numero massimo di scene (1–16) crea una nuova registrazione con un unico spartito TXT generato contenente solo testi e accordi della canzone (accordi allineati sulla riga sopra le parole del testo, nessuna intestazione o riga vuota; accordi calcolati dagli eventi se mancanti; le parole karaoke, presenti anche nei `.mid`, vengono unite in frasi leggibili) e scene costruite dalla struttura del brano: marker espliciti se presenti, altrimenti euristiche su cambi di accordo, densità, silenzi e program change. Le sezioni eccedenti vengono fuse in ordine fino al limite richiesto; il MIDI non viene riprodotto in sequenza, l'app resta un expander.
 - Spartito PDF, TXT o immagine associato al brano, con cambio pagina MIDI/tasto, zoom e finestra staccabile/schermo intero. La pagina è memorizzata per brano: cambiare scena non la modifica.
 - Playlist configurabili con navigazione, ciclicità, doppio clic per scegliere un brano e riordino dei brani con i pulsanti **▲**/**▼** della sidebar.
-- Binding configurabili per CC, note, program change e tasti fisici, con MIDI learn e rilevamento conflitti.
+- Binding configurabili per CC, note, program change e tasti della tastiera del computer: con `Tipo = KEY` scegli il tasto da un elenco leggibile (con Ctrl/Alt/Shift) oppure lo apprendi premendolo; MIDI learn e rilevamento conflitti inclusi.
 - Salvataggio automatico in `%APPDATA%\SoundfontMidiPerformer\library.json`.
 - Export/import transazionale di brani, playlist, spartiti e (opzionalmente) SoundFont in `.scenepack` con checksum SHA-256 e anteprima obbligatoria.
 

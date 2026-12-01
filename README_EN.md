@@ -33,7 +33,7 @@ For the live keyboard player scenario with a master keyboard, an inexpensive PC 
 - **Song → Create song from MIDI file**: from an SMF or Karaoke file (`.mid`, `.midi`, `.smf`, `.kar`) and a maximum scene count (1–16) it creates a new registration with a single generated TXT score containing only the song lyrics and chords (chords aligned on the line above the matching lyric words, no headings or blank padding; chords inferred from note events when absent; karaoke lyrics, including those inside `.mid` files, are joined into readable lines) and scenes built from the song structure: explicit markers when available, otherwise heuristics based on chord changes, note density, silences and program changes. Extra sections are merged in order down to the requested limit. The MIDI file is not sequenced or played back: the app stays an expander.
 - PDF, TXT or image sheet music attached to a song, with MIDI/keyboard page turning, zoom and a detachable/full-screen window. The current page is stored per song: switching scene does not change it.
 - Configurable playlists with navigation, looping, double-click song selection and song reordering with the **▲**/**▼** buttons in the sidebar.
-- Configurable bindings for CC, notes, program changes and physical keys, with MIDI learn and conflict detection.
+- Configurable bindings for CC, notes, program changes and computer keyboard keys: with `Type = KEY` you pick the key from a readable list (with Ctrl/Alt/Shift) or learn it by pressing it. MIDI learn and conflict detection included.
 - Automatic saving to `%APPDATA%\SoundfontMidiPerformer\library.json`.
 - Transactional export/import of songs, playlists, sheet music and (optionally) SoundFonts to `.scenepack`, with SHA-256 checksums and a mandatory preview.
 

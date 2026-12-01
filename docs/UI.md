@@ -100,7 +100,10 @@ Le colonne `SUS`, `PB`, `MOD` e `HOLD` sono indipendenti per ogni traccia e veng
 In basso: `Reverbero: on/off + tipo [Small room|Large room|Hall|Plate]` e `Chorus: on/off + profondità [1|2|3]`.
 
 ### 4.3 Controlli
-Tabella `Azione | MIDI | Tasto | Priorità | Passa al synth | [Impara] [Rimuovi]`.
+Tabella `Azione | Tipo | Canale/Modificatore | Valore/Tasto | Regola | Passa al synth | Impara`.
+- Il `Tipo` può essere `NOTE`, `CC`, `PROGRAM` oppure `KEY`: scegliendo **KEY** le colonne `Canale` e `Valore` diventano rispettivamente un selettore di **modificatore** (`—`, Ctrl, Alt, Shift, combinazioni) e un elenco di **tasti della tastiera del computer** (lettere, numeri, F1–F24, frecce, PgUp/PgDn, barra spazio, ecc.). Non serve più conoscere il codice numerico del tasto.
+- Il pulsante `Impara` compila comunque i campi premendo il tasto reale; la scelta manuale e quella appresa producono lo stesso binding.
+- Per `KEY` le colonne `Regola` e `Passa al synth` vengono disattivate perché non si applicano ai tasti.
 - Pulsante `+ Nuova regola` apre una riga vuota in modalità impara.
 - In caso di conflitto (due azioni sullo stesso trigger) compare un banner giallo: *"Conflitto: CC 84 assegnato a Pagina successiva e Scena successiva. Verrà eseguita la regola con priorità più bassa."*
 - Pulsante `Ripristina mappa di default` con conferma.

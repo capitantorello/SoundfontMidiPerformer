@@ -81,7 +81,7 @@ Se hai già un file MIDI o Karaoke (`.mid`, `.midi`, `.smf`, `.kar`) del brano, 
 | Panic, all notes off | CC 120 | Esc |
 | Hold traccia 1–16 (toggle) | da assegnare | da assegnare |
 
-Queste mappe sono predefinite, ma non obbligatorie: nella scheda **Controlli** puoi riscriverle o usare il **MIDI learn** per assegnare i pulsanti fisici della tua master keyboard. Il programma segnala anche i conflitti tra due regole sullo stesso trigger.
+Queste mappe sono predefinite, ma non obbligatorie: nella scheda **Controlli** puoi riscriverle o usare il **MIDI learn** per assegnare i pulsanti fisici della tua master keyboard. Puoi anche scegliere `Tipo = KEY` e selezionare direttamente un tasto della tastiera del computer (con modificatore Ctrl/Alt/Shift) senza digitare codici numerici, oppure premere `Impara` e lasciare che l'app lo rilevi. Il programma segnala anche i conflitti tra due regole sullo stesso trigger.
 
 Se una nota rimane appesa dopo un cambio scena o un cambio dispositivo, premi **Esc** (invia CC 120): il panic azzera le voci attive. Il gestore delle note distingue anche i `Note On` con velocity 0 e il running status, quindi si comporta correttamente con tastiere economiche o controller semplici.
 
