@@ -66,6 +66,17 @@ int findComboIndex(const QComboBox* combo, int data) {
     return index >= 0 ? index : 0;
 }
 
+void selectKeyCode(QComboBox* combo, int code) {
+    int index = combo->findData(code);
+    if (index < 0) {
+        // Tasti non inclusi nell'elenco (per esempio tasti multimediali):
+        // non cadere sul primo item, aggiungere una voce con il codice reale.
+        combo->addItem(QStringLiteral("0x%1").arg(code, 0, 16), code);
+        index = combo->count() - 1;
+    }
+    combo->setCurrentIndex(index);
+}
+
 }  // namespace
 
 ControlsPane::ControlsPane(QWidget* parent) : QWidget(parent) {
@@ -168,7 +179,7 @@ void ControlsPane::addRow(const MidiBinding& b) {
     valueStack->setCurrentIndex(isKey ? 1 : 0);
     if (isKey) {
         modifier->setCurrentIndex(findComboIndex(modifier, b.value & 0x700));
-        key->setCurrentIndex(findComboIndex(key, b.value & ~0x700));
+        selectKeyCode(key, b.value & ~0x700);
     } else {
         channel->setCurrentIndex(findComboIndex(channel, b.channel));
         value->setValue(b.value);
@@ -274,7 +285,7 @@ void ControlsPane::setLearned(int row, const QString& type, int channel, int val
     const bool isKey = type == QStringLiteral("KEY");
     if (isKey) {
         modifier->setCurrentIndex(findComboIndex(modifier, value & 0x700));
-        key->setCurrentIndex(findComboIndex(key, value & ~0x700));
+        selectKeyCode(key, value & ~0x700);
     } else {
         channelCombo->setCurrentIndex(findComboIndex(channelCombo, channel));
         spin->setValue(value);
