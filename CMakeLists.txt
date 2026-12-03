@@ -54,6 +54,7 @@ set(SINT_CORE_SOURCES
 )
 
 set(SINT_AUDIO_SOURCES
+    src/audio/MpscQueue.h
     src/audio/SpscQueue.h
     src/audio/AudioEngine.cpp
     src/audio/AudioEngine.h

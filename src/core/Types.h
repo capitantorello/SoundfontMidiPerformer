@@ -120,7 +120,7 @@ struct SoundFontRef {
 struct AppSettings {
     int version = 1;
     AudioSettings audio;
-    std::string midiInput;  // vuoto = qualsiasi dispositivo
+    std::vector<std::string> midiInputs;  // vuoto = tutti i dispositivi disponibili
     std::vector<SoundFontRef> soundFonts;
     std::string activeSoundFontId;
     std::vector<Registration> registrations;

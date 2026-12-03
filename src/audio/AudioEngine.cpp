@@ -172,31 +172,50 @@ void AudioEngine::closeAudio() {
     applyPanic();
 }
 
-bool AudioEngine::openMidi(const std::string& deviceName, std::string* error) {
+bool AudioEngine::openMidiInputs(const std::vector<std::string>& deviceNames, std::string* error) {
     closeMidi();
     try {
-        midi_ = std::make_unique<RtMidiIn>();
-        midi_->ignoreTypes(true, true, true);  // SysEx, clock, active sensing
-        unsigned port = 0;
-        const unsigned count = midi_->getPortCount();
+        // Una istanza RtMidiIn temporanea per enumerare le porte disponibili.
+        RtMidiIn probe;
+        const unsigned count = probe.getPortCount();
+        std::vector<std::string> available;
+        for (unsigned i = 0; i < count; ++i) available.push_back(probe.getPortName(i));
+
+        auto shouldOpen = [&](const std::string& name) {
+            if (deviceNames.empty()) return true;  // compat: vuoto = tutti/disponibile
+            return std::find(deviceNames.begin(), deviceNames.end(), name) != deviceNames.end();
+        };
+
+        bool openedAny = false;
         for (unsigned i = 0; i < count; ++i) {
-            if (midi_->getPortName(i) == deviceName) { port = i; break; }
+            const std::string name = available[i];
+            if (!shouldOpen(name)) continue;
+            auto midi = std::make_unique<RtMidiIn>();
+            midi->ignoreTypes(true, true, true);  // SysEx, clock, active sensing
+            midi->openPort(i, "SoundfontMidiPerformer MIDI In");
+            midi->setCallback(&AudioEngine::midiCallback, this);
+            midiInputs_.push_back(std::move(midi));
+            openedAny = true;
         }
-        if (count > 0) midi_->openPort(port, "SoundfontMidiPerformer MIDI In");
-        midi_->setCallback(&AudioEngine::midiCallback, this);
+
+        // Nessuna porta selezionata trovata: non è un errore fatale, ma lo segnalo.
+        if (!openedAny && !deviceNames.empty() && error) {
+            *error = "Nessuna delle porte MIDI selezionate è disponibile";
+        }
         return true;
     } catch (const RtMidiError& e) {
         if (error) *error = e.getMessage();
-        midi_.reset();
+        closeMidi();
         return false;
     }
 }
 
 void AudioEngine::closeMidi() {
-    if (midi_) {
-        try { midi_->closePort(); } catch (const RtMidiError&) {}
+    for (auto& midi : midiInputs_) {
+        if (!midi) continue;
+        try { midi->closePort(); } catch (const RtMidiError&) {}
     }
-    midi_.reset();
+    midiInputs_.clear();
 }
 
 bool AudioEngine::audioRunning() const { return audioRunning_; }

@@ -41,7 +41,7 @@ private:
     QSpinBox* bufferFrames_ = nullptr;
     QSpinBox* polyphony_ = nullptr;
     QSpinBox* transpose_ = nullptr;
-    QComboBox* midiDevice_ = nullptr;
+    QListWidget* midiDevicesList_ = nullptr;
     QListWidget* soundFonts_ = nullptr;
     QSpinBox* lines_ = nullptr;
     QSpinBox* chars_ = nullptr;
@@ -51,6 +51,7 @@ private:
     QCheckBox* detached_ = nullptr;
     QLabel* status_ = nullptr;
     QStringList midiDevices_;
+    QStringList selectedMidiInputs_;
 };
 
 }  // namespace sint
