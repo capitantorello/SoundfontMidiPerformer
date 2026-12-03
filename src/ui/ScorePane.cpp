@@ -29,14 +29,29 @@ int textCharsPerLine(const ScoreRef& score, const UiSettings& ui) {
                                   : std::max(20, ui.charsPerLine);
 }
 
-// Il numero di colonne dipende dalla larghezza reale del visualizzatore, con
-// il limite configurato come tetto massimo.
-int textWrapColumns(const ScoreRef& score, const UiSettings& ui, int viewWidth) {
-    const QFontMetrics metrics(QFont(QStringLiteral("Consolas"), 10));
+int textFontPointSize(int zoom) { return std::max(6, qRound(10.0 * zoom / 100.0)); }
+
+// Il numero di colonne dipende dalla larghezza reale del visualizzatore e
+// dallo zoom, con il limite configurato come tetto massimo.
+int textWrapColumns(const ScoreRef& score, const UiSettings& ui, int viewWidth, int zoom) {
+    const QFontMetrics metrics(QFont(QStringLiteral("Consolas"), textFontPointSize(zoom)));
     const int charWidth = std::max(1, metrics.horizontalAdvance(QStringLiteral("M")));
     const int available = std::max(120, viewWidth - 32);
     const int byWidth = std::max(20, available / charWidth);
     return std::min(textCharsPerLine(score, ui), byWidth);
+}
+
+int textLinesPerPageForView(const ScoreRef& score, const UiSettings& ui, int viewHeight,
+                            int zoom) {
+    const QFontMetrics metrics(QFont(QStringLiteral("Consolas"), textFontPointSize(zoom)));
+    const int lineHeight = std::max(1, metrics.lineSpacing());
+    const int available = std::max(80, viewHeight - 24);
+    const int byHeight = std::max(5, available / lineHeight);
+    const int configured = score.linesPerPage > 0 ? std::max(5, score.linesPerPage)
+                                                  : std::max(5, ui.linesPerPage);
+    // Lo zoom deve cambiare il numero di pagine: con zoom alto mostro meno righe,
+    // con zoom basso posso mostrarne di più fino al limite configurato.
+    return std::min(configured, byHeight);
 }
 
 // A capo sulle parole: non taglia le parole a metà come faceva il vecchio
@@ -159,6 +174,7 @@ void ScorePane::setScore(const ScoreRef& score, const UiSettings& ui) {
     rawTextLines_.clear();
     textLines_.clear();
     lastWrapWidth_ = -1;
+    lastTextZoom_ = -1;
     page_ = 1;
     pdf_.close();
 
@@ -208,6 +224,7 @@ void ScorePane::clearScore(const QString& message) {
     rawTextLines_.clear();
     textLines_.clear();
     lastWrapWidth_ = -1;
+    lastTextZoom_ = -1;
     view_->setText(message);
     updateToolbar();
 }
@@ -219,13 +236,24 @@ void ScorePane::resizeEvent(QResizeEvent* event) {
 
 void ScorePane::reflowText() {
     if (!hasScore_ || score_.kind != "TXT") return;
-    const int columns = textWrapColumns(score_, ui_, view_->width());
-    if (columns == lastWrapWidth_) return;
-    lastWrapWidth_ = columns;
-    textLines_ = wrapTextLines(rawTextLines_, columns);
-    const int perPage = textLinesPerPage(score_, ui_);
-    pageCount_ = std::max(1, (textLines_.size() + perPage - 1) / perPage);
-    page_ = std::max(1, std::min(page_, pageCount_));
+    const int columns = textWrapColumns(score_, ui_, view_->width(), zoom_);
+    const int perPage = std::max(1, textLinesPerPageForView(score_, ui_, view_->height(), zoom_));
+
+    const int oldPerPage =
+        (!textLines_.isEmpty() && pageCount_ > 0)
+            ? std::max(1, (static_cast<int>(textLines_.size()) + pageCount_ - 1) / pageCount_)
+            : perPage;
+    const int firstLine = std::max(0, (page_ - 1) * oldPerPage);
+
+    const bool wrapChanged = columns != lastWrapWidth_ || zoom_ != lastTextZoom_;
+    if (wrapChanged) {
+        lastWrapWidth_ = columns;
+        lastTextZoom_ = zoom_;
+        textLines_ = wrapTextLines(rawTextLines_, columns);
+    }
+
+    pageCount_ = std::max(1, (static_cast<int>(textLines_.size()) + perPage - 1) / perPage);
+    page_ = std::max(1, std::min(firstLine / perPage + 1, pageCount_));
     updateToolbar();
     renderPage();
 }
@@ -241,7 +269,13 @@ void ScorePane::setPage(int page) {
 void ScorePane::setZoom(int percent) {
     zoom_ = std::max(25, std::min(percent, 400));
     if (zoomSpin_->value() != zoom_) zoomSpin_->setValue(zoom_);
-    renderPage();
+    if (hasScore_ && score_.kind == "TXT") {
+        lastWrapWidth_ = -1;
+        lastTextZoom_ = -1;
+        reflowText();
+    } else {
+        renderPage();
+    }
 }
 
 void ScorePane::setFitWidth(bool fit) {
@@ -275,21 +309,26 @@ void ScorePane::renderPdf() {
 }
 
 void ScorePane::renderText() {
-    const int perPage = textLinesPerPage(score_, ui_);
+    const int perPage = textLinesPerPageForView(score_, ui_, view_->height(), zoom_);
     const int start = (page_ - 1) * perPage;
     QStringList chunk;
     for (int i = 0; i < perPage && start + i < textLines_.size(); ++i)
         chunk.append(textLines_.at(start + i));
-    const QString html = QStringLiteral("<pre style='font-family:Consolas,monospace;font-size:10pt;'>") +
-                         chunk.join(QStringLiteral("\n")).toHtmlEscaped() +
-                         QStringLiteral("</pre>");
+    const int fontPt = textFontPointSize(zoom_);
+    const QString html =
+        QStringLiteral("<pre style='font-family:Consolas,monospace;font-size:%1pt;'>")
+            .arg(fontPt) +
+        chunk.join(QStringLiteral("\n")).toHtmlEscaped() + QStringLiteral("</pre>");
     view_->setText(html);
 }
 
 void ScorePane::renderImage() {
     if (image_.isNull()) return;
+    const QSize base = view_->size() - QSize(16, 16);
+    const QSize target(std::max(1, base.width() * zoom_ / 100),
+                       std::max(1, base.height() * zoom_ / 100));
     view_->setPixmap(QPixmap::fromImage(image_).scaled(
-        view_->size() - QSize(16, 16), Qt::KeepAspectRatio, Qt::SmoothTransformation));
+        target, Qt::KeepAspectRatio, Qt::SmoothTransformation));
 }
 
 void ScorePane::updateToolbar() {

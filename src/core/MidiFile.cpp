@@ -118,6 +118,17 @@ bool parseTrack(const std::vector<std::uint8_t>& data, std::size_t begin, std::s
             const std::size_t len = static_cast<std::size_t>(length);
             pos += len;
 
+            if (type == 0x51 && len >= 3) {
+                const int micros = (static_cast<int>(data[start]) << 16) |
+                                   (static_cast<int>(data[start + 1]) << 8) |
+                                   static_cast<int>(data[start + 2]);
+                if (micros > 0) out->tempos.push_back({tick, micros});
+            } else if (type == 0x58 && len >= 2) {
+                const int exponent = std::min<int>(8, data[start + 1]);
+                out->timeSignatures.push_back({tick, std::max<int>(1, data[start]),
+                                               1 << exponent});
+            }
+
             if (type >= 0x01 && type <= 0x0F) {
                 MidiMetaText text;
                 text.tick = tick;
@@ -280,6 +291,14 @@ bool parseMidiData(const std::vector<std::uint8_t>& data, ParsedMidi* out, std::
         // stato letto invece di buttare via l'intero brano.
         if (error) error->clear();
     }
+    const auto sortByTick = [](auto& values) {
+        std::sort(values.begin(), values.end(), [](const auto& a, const auto& b) {
+            return a.tick < b.tick;
+        });
+    };
+    sortByTick(out->tempos);
+    sortByTick(out->timeSignatures);
+
     // I testi karaoke non sono esclusivi dei .kar: rileviamo il contenuto anche
     // nei .mid, senza scambiare gli accordi con slash per lyrics.
     for (const MidiMetaText& text : out->texts) {

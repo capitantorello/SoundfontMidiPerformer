@@ -257,7 +257,9 @@ std::string chordAtTick(const ParsedMidi& midi, long long tick) {
 
 std::string canonicalChord(std::string token) {
     if (token.empty() || token.size() > 10) return std::string();
-    while (!token.empty() && std::ispunct(static_cast<unsigned char>(token.back()))) token.pop_back();
+    while (!token.empty() && std::ispunct(static_cast<unsigned char>(token.back())) &&
+           token.back() != '\'')
+        token.pop_back();
     std::string root = token.substr(0, 1);
     root[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(root[0])));
     if (root != "C" && root != "D" && root != "E" && root != "F" &&
@@ -318,9 +320,40 @@ bool isChordText(const std::string& value) {
 
 bool isLyricMeta(const ParsedMidi& midi, const MidiMetaText& text);
 
-// Solo i meta testo di tipo 1 possono contenere accordi: le lyric (type 5 e
-// quelle karaoke di type 1) non devono mai diventare accordi. Senza questo
-// filtro sillabe come "A" o "E" finivano sulla riga degli accordi.
+// I meta testo di tipo 1 possono contenere accordi. Le lyric (type 5 e quelle
+// karaoke di type 1) normalmente no, ma alcuni .kar scrivono l'accordo come
+// meta lyric su una riga propria (es. "\r" + "E " allo stesso tick). In quel
+// caso lo accettiamo solo se è un accordo stretto e si trova a confine riga.
+bool isStandaloneLyricChord(const ParsedMidi& midi, const MidiMetaText& text,
+                            const std::string& line) {
+    if (!midi.karaoke || !isChordText(line)) return false;
+    // "/" e "\" nei testi karaoke sono separatori di sillaba/parola, non accordi.
+    if (!isSlashChordText(line) &&
+        (text.text.find('/') != std::string::npos || text.text.find('\\') != std::string::npos))
+        return false;
+    const std::string trimmed = trim(line);
+    bool sameTickNewline = false;
+    for (const MidiMetaText& other : midi.texts) {
+        if (other.tick != text.tick || &other == &text) continue;
+        for (unsigned char c : other.text)
+            if (c == '\r' || c == '\n') sameTickNewline = true;
+    }
+    // Sillabe ambigue come "A"/"E": le accetto solo con un a capo esplicito
+    // allo stesso tick, tipico dei .kar che mettono l'accordo su riga propria.
+    if (trimmed.size() <= 1) return sameTickNewline;
+    if (sameTickNewline) return true;
+    bool prevNewline = true;
+    for (const MidiMetaText& other : midi.texts) {
+        if (other.tick > text.tick) break;
+        if (&other == &text) break;
+        if (other.text.empty()) continue;
+        prevNewline = other.text.back() == '\n' || other.text.back() == '\r';
+    }
+    if (prevNewline) return true;
+    // Accordi multi-carattere (Am, F#m7, C/G) sono quasi sempre accordi reali.
+    return trimmed.size() > 1;
+}
+
 std::vector<std::string> parsedChords(const ParsedMidi& midi,
                                       long long start, long long end,
                                       std::vector<long long>* ticks = nullptr) {
@@ -331,10 +364,20 @@ std::vector<std::string> parsedChords(const ParsedMidi& midi,
         if (ticks) ticks->push_back(tick);
     };
     for (const MidiMetaText& text : midi.texts) {
-        if (text.tick < start || text.tick >= end || text.type != 1) continue;
-        if (isLyricMeta(midi, text) || looksLikeSection(text.text) ||
-            isCopyrightText(text.text)) continue;
+        if (text.tick < start || text.tick >= end) continue;
+        const bool type1 = text.type == 1;
+        const bool type5 = text.type == 5;
+        if (!type1 && !type5) continue;
+        if (type1 && (isLyricMeta(midi, text) || looksLikeSection(text.text) ||
+                      isCopyrightText(text.text)))
+            continue;
         const std::string line = sanitize(text.text);
+        if (type5) {
+            if (!isStandaloneLyricChord(midi, text, line)) continue;
+            if (isSlashChordText(line)) add(line, text.tick);
+            else add(canonicalChord(line), text.tick);
+            continue;
+        }
         if (isSlashChordText(line)) {
             add(line, text.tick);
             continue;

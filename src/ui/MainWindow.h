@@ -15,6 +15,7 @@
 #include "../audio/AudioEngine.h"
 #include "../core/Types.h"
 #include "ControlsPane.h"
+#include "KaraokePlayerPane.h"
 #include "ScorePane.h"
 #include "SettingsPane.h"
 #include "TracksPane.h"
@@ -71,6 +72,7 @@ private slots:
     void onScoreDetachToggled(bool checked);
     void onScoreFullscreenToggled(bool checked);
     void onLearnRequested(int row);
+    void onOpenKaraokeFile();
 
 private:
     void buildUi();
@@ -117,6 +119,7 @@ private:
     QLabel* statusLabel_ = nullptr;
 
     ScorePane* scorePane_ = nullptr;
+    KaraokePlayerPane* karaokePane_ = nullptr;
     TracksPane* tracksPane_ = nullptr;
     ControlsPane* controlsPane_ = nullptr;
     SettingsPane* settingsPane_ = nullptr;

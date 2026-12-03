@@ -61,6 +61,7 @@ private:
     QStringList rawTextLines_;
     QStringList textLines_;
     int lastWrapWidth_ = -1;
+    int lastTextZoom_ = -1;
     ScoreRef score_;
     UiSettings ui_;
     int page_ = 1;

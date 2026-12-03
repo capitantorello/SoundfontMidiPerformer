@@ -123,6 +123,8 @@ void MainWindow::buildUi() {
             this, &MainWindow::onNewRegistration);
     connect(regMenu->addAction(QStringLiteral("Crea brano da midi file")), &QAction::triggered,
             this, &MainWindow::onNewRegistrationFromMidi);
+    connect(regMenu->addAction(QStringLiteral("Apri nel Lettore Karaoke...")), &QAction::triggered,
+            this, &MainWindow::onOpenKaraokeFile);
     connect(regMenu->addAction(QStringLiteral("&Duplica")), &QAction::triggered,
             this, &MainWindow::onDuplicateRegistration);
     connect(regMenu->addAction(QStringLiteral("&Rinomina")), &QAction::triggered,
@@ -196,6 +198,7 @@ void MainWindow::buildUi() {
     splitter->addWidget(sidebar);
 
     scorePane_ = new ScorePane(splitter);
+    karaokePane_ = new KaraokePlayerPane(engine_, splitter);
     tracksPane_ = new TracksPane(splitter);
     controlsPane_ = new ControlsPane(splitter);
     settingsPane_ = new SettingsPane(splitter);
@@ -206,6 +209,7 @@ void MainWindow::buildUi() {
     holderLayout->setContentsMargins(0, 0, 0, 0);
     holderLayout->addWidget(scorePane_);
     tabs_->addTab(scoreHolder_, QStringLiteral("Spartito"));
+    tabs_->addTab(karaokePane_, QStringLiteral("Lettore Karaoke"));
     tabs_->addTab(tracksPane_, QStringLiteral("Tracce"));
     tabs_->addTab(controlsPane_, QStringLiteral("Controlli"));
     tabs_->addTab(settingsPane_, QStringLiteral("Impostazioni"));
@@ -265,6 +269,10 @@ void MainWindow::buildUi() {
     connect(controlsPane_, &ControlsPane::restoreDefaultsRequested, this, &MainWindow::onRestoreBindings);
     connect(controlsPane_, &ControlsPane::learnRequested, this, &MainWindow::onLearnRequested);
     connect(scorePane_, &ScorePane::pageChanged, this, &MainWindow::onPageChanged);
+    connect(karaokePane_, &KaraokePlayerPane::statusMessage, this, [this](const QString& text) {
+        statusLabel_->setText(text);
+        statusLabel_->setVisible(!text.isEmpty());
+    });
     connect(scorePane_, &ScorePane::detachRequested, this, [this]() {
         onScoreDetachToggled(!settings_.ui.scoreDetached);
     });
@@ -483,6 +491,19 @@ void MainWindow::dispatchAction(int action) {
         return;
     }
     switch (a) {
+        case Action::PlaybackPlayPause: karaokePane_->playPause(); break;
+        case Action::PlaybackStop: karaokePane_->stop(); break;
+        case Action::PlaybackSeekNextBar:
+            karaokePane_->seekBarBeat(karaokePane_->bar() + 1, 1);
+            break;
+        case Action::PlaybackSeekPrevBar:
+            karaokePane_->seekBarBeat(std::max(1, karaokePane_->bar() - 1), 1);
+            break;
+        case Action::PlaybackSpeedUp: karaokePane_->stepSpeed(0.25); break;
+        case Action::PlaybackSpeedDown: karaokePane_->stepSpeed(-0.25); break;
+        case Action::PlaybackTransposeUp: karaokePane_->stepTranspose(1); break;
+        case Action::PlaybackTransposeDown: karaokePane_->stepTranspose(-1); break;
+        case Action::PlaybackTransposeReset: karaokePane_->setTranspose(0); break;
         case Action::SceneNext: setActiveScene(settings_.activeScene + 1, true); break;
         case Action::ScenePrev: setActiveScene(settings_.activeScene - 1, true); break;
         case Action::RegistrationNext: moveRegistration(1); break;
@@ -820,6 +841,12 @@ void MainWindow::onNewRegistration() {
     refreshAll();
     applySceneToEngine();
     scheduleSave();
+}
+
+void MainWindow::onOpenKaraokeFile() {
+    const int index = tabs_->indexOf(karaokePane_);
+    if (index >= 0) tabs_->setCurrentIndex(index);
+    karaokePane_->openFile();
 }
 
 void MainWindow::onNewRegistrationFromMidi() {

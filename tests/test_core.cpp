@@ -15,6 +15,8 @@
 #include <string>
 #include <vector>
 
+#include "core/ChordTranspose.h"
+#include "core/KaraokeTimeline.h"
 #include "core/Library.h"
 #include "core/MidiFile.h"
 #include "core/MidiImport.h"
@@ -50,6 +52,10 @@ void testTypes() {
               holdTrackFromAction(Action::Panic) == 0,
           "conversione azione Hold → traccia");
     check(allActionNames().size() > 40, "elenco azioni con Hold");
+    check(actionFromName("Riproduci / Pausa MIDI") == Action::PlaybackPlayPause &&
+              actionFromName("Azzera trasposizione riproduzione") ==
+                  Action::PlaybackTransposeReset,
+          "azioni lettore karaoke");
     check(kScenes == 16, "numero scene");
     check(sceneCc(1) == 20 && sceneCc(12) == 31 && sceneCc(13) == 33 && sceneCc(16) == 36,
           "CC selezione scena");
@@ -396,7 +402,7 @@ std::string makeTestMidi(const QString& path, bool withMarkers = true, bool kara
                          const std::string& longText = std::string(),
                          bool joinedSyllables = false, bool singleLetterLyrics = false,
                          bool copyrightText = false, bool spacedSyllables = false,
-                         bool lineBreaks = false) {
+                         bool lineBreaks = false, bool timingMeta = false) {
     Bytes track0;
     long long tick = 0;
     const auto meta = [&](std::uint8_t type, const std::string& text, long long atTick) {
@@ -404,6 +410,10 @@ std::string makeTestMidi(const QString& path, bool withMarkers = true, bool kara
         tick = atTick;
     };
     meta(0x03, "Titolo di prova", 0);
+    if (timingMeta) {
+        meta(0x51, std::string("\x07\xA1\x20", 3), 0);
+        meta(0x58, std::string("\x03\x02\x18\x08", 4), 0);
+    }
     if (withMarkers) {
         meta(0x01, "Cmaj7", 0);
         meta(0x06, "Intro", 0);
@@ -530,6 +540,20 @@ void testMidiImport(QTemporaryDir& dir) {
     check(parsed.title == "Titolo di prova", "titolo dal MIDI");
     check(parsed.lastTick == 9600, "tick finale del MIDI");
     check(!parsed.karaoke, "MIDI senza testi karaoke");
+
+    const QString timingPath = QDir(dir.path()).filePath("brano_con_tempo.mid");
+    const std::string timingWriteError =
+        makeTestMidi(timingPath, true, false, false, false, false, std::string(), false,
+                     false, false, false, false, true);
+    check(timingWriteError.empty(), "creazione MIDI con tempo: " + timingWriteError);
+    ParsedMidi timing;
+    check(parseMidiFile(timingPath.toStdString(), &timing, &error),
+          "parser MIDI con tempo/metro: " + error);
+    check(timing.tempos.size() == 1 && timing.tempos[0].microsPerQuarter == 500000,
+          "tempo letto da meta 0x51");
+    check(timing.timeSignatures.size() == 1 && timing.timeSignatures[0].numerator == 3 &&
+              timing.timeSignatures[0].denominator == 4,
+          "metro letto da meta 0x58");
 
     MidiImportResult result;
     check(importMidiFile(path.toStdString(), 3, &result, &error), "import MIDI: " + error);
@@ -734,6 +758,45 @@ void testMidiImport(QTemporaryDir& dir) {
     check(reg.name == "Titolo di prova", "nome brano dal titolo MIDI");
 }
 
+void testChordTranspose() {
+    check(isChordLine("Cmaj7 G"), "riga accordi riconosciuta");
+    check(!isChordLine("La la la"), "testo non accordo");
+    check(transposeChordLine("Cmaj7 G", 2) == "Dmaj7 A", "trasposizione accordi");
+    check(transposeChordLine("C / G", 2) == "D / A", "trasposizione slash");
+    check(transposeChordLine("Bbm7", -1) == "Am7", "trasposizione bemolle");
+}
+
+void testKaraokeTimeline() {
+    ParsedMidi midi;
+    midi.ticksPerQuarter = 480;
+    midi.lastTick = 1920;
+    midi.tempos.push_back({0, 500000});
+    midi.timeSignatures.push_back({0, 4, 4});
+    midi.notes.push_back({0, 960, 0, 60, 100});
+    midi.notes.push_back({960, 1920, 0, 67, 100});
+    midi.texts.push_back({0, 5, "Mi "});
+    midi.texts.push_back({480, 5, "alzo "});
+
+    KaraokeTimeline timeline;
+    check(timeline.load(midi), "timeline caricata");
+    check(timeline.tempoBpmAt(0) == 120, "120 BPM");
+    const long long halfSecond = timeline.advanceTicks(0, 0.5, 1.0);
+    check(halfSecond == 480, "tick dopo mezzo secondo");
+    const long long oneSecond = timeline.advanceTicks(0, 1.0, 1.0);
+    check(oneSecond == 960, "tick dopo un secondo");
+    int bar = 0;
+    int beat = 0;
+    timeline.barBeatAt(1920, &bar, &beat);
+    check(bar == 2 && beat == 1, "tick 1920 = battuta 2 battito 1");
+    check(timeline.tickForBarBeat(2, 1) == 1920, "battuta 2 → tick 1920");
+    check(timeline.lines().size() >= 1 && timeline.lines()[0].syllables.size() == 2,
+          "sillabe raggruppate in righe");
+    check(!timeline.lines().empty() &&
+              timeline.lines()[0].syllables[0].text == "Mi ",
+          "spazio di fine parola conservato");
+    check(timeline.events().size() == 4, "eventi note ordinati");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -752,6 +815,8 @@ int main(int argc, char** argv) {
     testZip(dir);
     testPack(dir);
     testMidiImport(dir);
+    testChordTranspose();
+    testKaraokeTimeline();
     if (failures == 0) std::cout << "Tutti i test del core sono passati." << std::endl;
     return failures == 0 ? 0 : 1;
 }

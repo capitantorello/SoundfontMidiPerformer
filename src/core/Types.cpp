@@ -28,13 +28,22 @@ std::string actionName(Action a) {
         case Action::PageLast: return "Ultima pagina";
         case Action::Panic: return "Panic (all notes off)";
         case Action::ToggleScore: return "Mostra/Nascondi spartito";
+        case Action::PlaybackPlayPause: return "Riproduci / Pausa MIDI";
+        case Action::PlaybackStop: return "Ferma riproduzione MIDI";
+        case Action::PlaybackSeekNextBar: return "Vai alla battuta successiva";
+        case Action::PlaybackSeekPrevBar: return "Vai alla battuta precedente";
+        case Action::PlaybackSpeedUp: return "Velocità riproduzione +";
+        case Action::PlaybackSpeedDown: return "Velocità riproduzione -";
+        case Action::PlaybackTransposeUp: return "Trasposizione riproduzione +1";
+        case Action::PlaybackTransposeDown: return "Trasposizione riproduzione -1";
+        case Action::PlaybackTransposeReset: return "Azzera trasposizione riproduzione";
     }
     return {};
 }
 
 std::optional<Action> actionFromName(const std::string& name) {
     for (int i = static_cast<int>(Action::Scene1);
-         i <= static_cast<int>(Action::HoldTrack16); ++i) {
+         i <= static_cast<int>(Action::PlaybackTransposeReset); ++i) {
         auto a = static_cast<Action>(i);
         if (actionName(a) == name) return a;
     }
@@ -44,7 +53,7 @@ std::optional<Action> actionFromName(const std::string& name) {
 std::vector<std::string> allActionNames() {
     std::vector<std::string> out;
     for (int i = static_cast<int>(Action::Scene1);
-         i <= static_cast<int>(Action::HoldTrack16); ++i)
+         i <= static_cast<int>(Action::PlaybackTransposeReset); ++i)
         out.push_back(actionName(static_cast<Action>(i)));
     return out;
 }

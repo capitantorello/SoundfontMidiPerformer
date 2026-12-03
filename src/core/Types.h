@@ -143,7 +143,10 @@ enum class Action {
     Panic, ToggleScore,
     HoldTrack1, HoldTrack2, HoldTrack3, HoldTrack4, HoldTrack5, HoldTrack6,
     HoldTrack7, HoldTrack8, HoldTrack9, HoldTrack10, HoldTrack11, HoldTrack12,
-    HoldTrack13, HoldTrack14, HoldTrack15, HoldTrack16
+    HoldTrack13, HoldTrack14, HoldTrack15, HoldTrack16,
+    PlaybackPlayPause, PlaybackStop, PlaybackSeekNextBar, PlaybackSeekPrevBar,
+    PlaybackSpeedUp, PlaybackSpeedDown,
+    PlaybackTransposeUp, PlaybackTransposeDown, PlaybackTransposeReset
 };
 
 std::string actionName(Action a);

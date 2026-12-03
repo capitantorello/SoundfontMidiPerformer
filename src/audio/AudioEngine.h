@@ -52,6 +52,15 @@ public:
     void updateState(const Scene& scene, const std::vector<MidiBinding>& bindings,
                      int globalTranspose);
     void panic();
+
+    // API usata dal tab Lettore Karaoke: comandi diretti al synth GM.
+    bool synthReady() const { return synth_ != nullptr; }
+    void playbackNoteOn(int channel, int note, int velocity);
+    void playbackNoteOff(int channel, int note);
+    void playbackControl(int channel, int cc, int value);
+    void playbackProgram(int channel, int program);
+    void playbackAllNotesOff();
+
     bool popControl(ControlEvent& event);
     bool popMidi(MidiEvent& event) { return midiQueue_.pop(event); }
     bool popLearn(MidiEvent& event) { return learnQueue_.pop(event); }
