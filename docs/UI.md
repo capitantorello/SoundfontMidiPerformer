@@ -112,7 +112,7 @@ Tabella `Azione | Tipo | Canale/Modificatore | Valore/Tasto | Regola | Passa al 
 Gruppi disposti in verticale, con salvataggio automatico tranne "Applica" audio:
 1. **Audio**: dispositivo di output (WASAPI), sample rate, buffer, `[Applica audio]`. Non c'è più il selettore di API: l'unico backend è WASAPI e non richiede driver aggiuntivi. Se l'elenco dispositivi è vuoto compare un messaggio che invita a rileggere i dispositivi; la nuova configurazione diventa attiva solo dopo `[Applica audio]`.
    - **Polifonia massima** (16–256 voci, predefinito 128, passo 16): si applica subito alla modifica, senza riavviare lo stream audio, e viene salvata con le altre impostazioni. Valori bassi riducono il carico della CPU sui PC meno potenti.
-2. **MIDI**: dispositivo di input, `[Riscopri dispositivi]`, LED attività, contatore msg/s.
+2. **MIDI**: elenco porte MIDI in ingresso con selezione multipla (checkbox), `[Applica MIDI]`. Nessuna selezione = tutte le porte disponibili.
 3. **Trasposizione globale**: spin −24..+24 semitoni, applicata a tutte le tracce e sommata al valore `TRS` di ciascuna. Valori fuori intervallo vengono normalizzati. Le note già iniziate non cambiano altezza fino al rilascio.
 4. **SoundFont**: elenco dei cinque banchi inclusi (5,7 / 20 / 40 / 148 / 82 MB, con RAM consigliata), selezione dell'attivo, `[Aggiungi .sf2/.sf3]`, `[Rimuovi]`, validità. Viene caricato solo il banco attivo.
 5. **Spartito TXT**: righe per pagina (default 40), caratteri per riga (default 100).

@@ -316,7 +316,9 @@ QJsonObject settingsJson(const AppSettings& s) {
     audio["bufferFrames"] = s.audio.bufferFrames;
     audio["polyphony"] = s.audio.maxPolyphony;
     root["audio"] = audio;
-    root["midiInput"] = QString::fromStdString(s.midiInput);
+    QJsonArray midiInputs;
+    for (const auto& input : s.midiInputs) midiInputs.append(QString::fromStdString(input));
+    root["midiInputs"] = midiInputs;
     root["activeSoundFontId"] = QString::fromStdString(s.activeSoundFontId);
     root["activeRegistrationIndex"] = s.activeRegistrationIndex;
     root["activeScene"] = s.activeScene;
@@ -362,7 +364,14 @@ void settingsFromJson(const QJsonObject& root, AppSettings& s) {
     s.audio.sampleRate = jsonInt(audio, "sampleRate", s.audio.sampleRate);
     s.audio.bufferFrames = jsonInt(audio, "bufferFrames", s.audio.bufferFrames);
     s.audio.maxPolyphony = jsonInt(audio, "polyphony", s.audio.maxPolyphony);
-    s.midiInput = jsonString(root, "midiInput").toStdString();
+    s.midiInputs.clear();
+    const QJsonArray midiInputs = root.value("midiInputs").toArray();
+    for (const auto& v : midiInputs)
+        if (v.isString()) s.midiInputs.push_back(v.toString().toStdString());
+    if (s.midiInputs.empty() && root.contains("midiInput")) {
+        const std::string legacy = jsonString(root, "midiInput").toStdString();
+        if (!legacy.empty()) s.midiInputs.push_back(legacy);
+    }
     s.activeSoundFontId = jsonString(root, "activeSoundFontId").toStdString();
     s.activeRegistrationIndex = jsonInt(root, "activeRegistrationIndex", s.activeRegistrationIndex);
     s.activeScene = jsonInt(root, "activeScene", s.activeScene);

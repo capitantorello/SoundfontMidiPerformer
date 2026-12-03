@@ -16,6 +16,7 @@
 #include <rtmidi/RtMidi.h>
 
 #include "MidiUtil.h"
+#include "MpscQueue.h"
 #include "SpscQueue.h"
 #include "../core/Types.h"
 
@@ -41,7 +42,7 @@ public:
                    int bufferFrames, std::string* error);
     bool setPolyphony(int voices);
     void closeAudio();
-    bool openMidi(const std::string& deviceName, std::string* error);
+    bool openMidiInputs(const std::vector<std::string>& deviceNames, std::string* error);
     void closeMidi();
     bool audioRunning() const;
 
@@ -97,7 +98,7 @@ private:
     bool recreateSynth(int sampleRate, std::string* error);
 
     std::unique_ptr<RtAudio> audio_;
-    std::unique_ptr<RtMidiIn> midi_;
+    std::vector<std::unique_ptr<RtMidiIn>> midiInputs_;
     fluid_settings_t* settings_ = nullptr;
     fluid_synth_t* synth_ = nullptr;
     int soundFontId_ = -1;
@@ -113,8 +114,8 @@ private:
     mutable std::mutex retiredMutex_;
     std::atomic<EngineState*> state_{nullptr};
 
-    SpscQueue<MidiEvent, 2048> midiQueue_;
-    SpscQueue<MidiEvent, 256> learnQueue_;  // copia per il MIDI learn della UI
+    MpscQueue<MidiEvent, 2048> midiQueue_;
+    MpscQueue<MidiEvent, 256> learnQueue_;  // copia per il MIDI learn della UI
     SpscQueue<ControlEvent, 256> controlQueue_;
     NoteTracker activeNotes_;
     HoldTracker holdNotes_;

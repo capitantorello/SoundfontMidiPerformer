@@ -94,7 +94,7 @@ bool exportPack(const std::string& path, const AppSettings& settings,
                 std::string* error) {
     AppSettings subset = settings;
     subset.audio = AudioSettings{};
-    subset.midiInput.clear();
+    subset.midiInputs.clear();
     subset.bindings.clear();
     subset.ui = UiSettings{};
     subset.activeRegistrationIndex = -1;
@@ -190,7 +190,7 @@ bool exportPack(const std::string& path, const AppSettings& settings,
     QJsonObject lib = settingsToJson(subset);
     // Il traspose globale è una preferenza dell'app, non uno snapshot di scena:
     // resta fuori dal pack. Il traspose per traccia è salvato dentro ogni scena.
-    for (const char* key : {"audio", "midiInput", "bindings", "ui", "globalTranspose",
+    for (const char* key : {"audio", "midiInput", "midiInputs", "bindings", "ui", "globalTranspose",
                             "activeRegistrationIndex", "activeScene"})
         lib.remove(QString::fromLatin1(key));
     lib["formatVersion"] = kFormatVersion;

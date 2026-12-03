@@ -84,7 +84,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         statusLabel_->setText(QStringLiteral("Audio non avviato: ") + lastError_);
     }
     error.clear();
-    if (!engine_.openMidi(settings_.midiInput, &error)) {
+    if (!engine_.openMidiInputs(settings_.midiInputs, &error)) {
         if (!error.empty()) logMessage("MIDI: " + error);
     }
     error.clear();
@@ -1259,15 +1259,21 @@ void MainWindow::onGlobalTransposeChanged(int semitones) {
 }
 
 void MainWindow::onMidiApply() {
-    settings_.midiInput = settingsPane_->settings().midiInput;
+    settings_.midiInputs = settingsPane_->settings().midiInputs;
     std::string error;
-    if (!engine_.openMidi(settings_.midiInput, &error)) {
+    if (!engine_.openMidiInputs(settings_.midiInputs, &error)) {
         settingsPane_->setStatus(QString::fromStdString(error), true);
         QMessageBox::warning(this, QStringLiteral("MIDI"), QString::fromStdString(error));
         return;
     }
-    settingsPane_->setStatus(QStringLiteral("MIDI collegato: %1")
-                                 .arg(QString::fromStdString(settings_.midiInput)), false);
+    QString label;
+    if (settings_.midiInputs.empty()) label = QStringLiteral("tutte le porte disponibili");
+    else {
+        QStringList names;
+        for (const auto& name : settings_.midiInputs) names.append(QString::fromStdString(name));
+        label = names.join(QStringLiteral(", "));
+    }
+    settingsPane_->setStatus(QStringLiteral("MIDI collegato: %1").arg(label), false);
     scheduleSave();
 }
 

@@ -50,15 +50,19 @@ SettingsPane::SettingsPane(QWidget* parent) : QWidget(parent) {
     root->addWidget(audio);
 
     auto* midi = new QGroupBox(QStringLiteral("MIDI In"), this);
-    auto* midiLayout = new QFormLayout(midi);
-    midiDevice_ = new QComboBox(midi);
-    midiLayout->addRow(QStringLiteral("Tastiera / porta MIDI"), midiDevice_);
+    auto* midiLayout = new QVBoxLayout(midi);
+    midiLayout->addWidget(new QLabel(
+        QStringLiteral("Seleziona le porte MIDI da usare. Nessuna selezione = tutte le porte disponibili."),
+        midi));
+    midiDevicesList_ = new QListWidget(midi);
+    midiDevicesList_->setMinimumHeight(90);
+    midiLayout->addWidget(midiDevicesList_);
     auto* midiButtons = new QHBoxLayout();
     auto* applyMidi = new QPushButton(QStringLiteral("Applica MIDI"), midi);
     connect(applyMidi, &QPushButton::clicked, this, &SettingsPane::midiApplyRequested);
     midiButtons->addWidget(applyMidi);
     midiButtons->addStretch(1);
-    midiLayout->addRow(QString(), midiButtons);
+    midiLayout->addLayout(midiButtons);
     root->addWidget(midi);
 
     auto* transposeBox = new QGroupBox(QStringLiteral("Trasposizione globale"), this);
@@ -145,8 +149,14 @@ void SettingsPane::setSettings(const AppSettings& s) {
         const QSignalBlocker transposeBlocker(transpose_);
         transpose_->setValue(clampInt(s.globalTranspose, -kMaxTranspose, kMaxTranspose));
     }
-    const int midiIdx = midiDevice_->findText(QString::fromStdString(s.midiInput));
-    if (midiIdx >= 0) midiDevice_->setCurrentIndex(midiIdx);
+    selectedMidiInputs_.clear();
+    for (const auto& input : s.midiInputs) selectedMidiInputs_.append(QString::fromStdString(input));
+    for (int i = 0; i < midiDevicesList_->count(); ++i) {
+        auto* item = midiDevicesList_->item(i);
+        const bool checked = selectedMidiInputs_.isEmpty() ||
+                             selectedMidiInputs_.contains(item->text());
+        item->setCheckState(checked ? Qt::Checked : Qt::Unchecked);
+    }
     lines_->setValue(s.ui.linesPerPage);
     chars_->setValue(s.ui.charsPerLine);
     remember_->setChecked(s.ui.rememberLastSceneAndPage);
@@ -176,7 +186,17 @@ AppSettings SettingsPane::settings() const {
     s.audio.sampleRate = sampleRate_->currentText().toInt();
     s.audio.bufferFrames = bufferFrames_->value();
     s.audio.maxPolyphony = polyphony_->value();
-    s.midiInput = midiDevice_->currentText().toStdString();
+    int checked = 0;
+    for (int i = 0; i < midiDevicesList_->count(); ++i)
+        if (midiDevicesList_->item(i)->checkState() == Qt::Checked) ++checked;
+    const bool allOrNone = checked == 0 || checked == midiDevicesList_->count();
+    if (!allOrNone) {
+        for (int i = 0; i < midiDevicesList_->count(); ++i) {
+            auto* item = midiDevicesList_->item(i);
+            if (item->checkState() == Qt::Checked)
+                s.midiInputs.push_back(item->text().toStdString());
+        }
+    }
     s.globalTranspose = transpose_->value();
     s.ui.linesPerPage = lines_->value();
     s.ui.charsPerLine = chars_->value();
@@ -195,17 +215,34 @@ AppSettings SettingsPane::settings() const {
 void SettingsPane::setDeviceLists(const QStringList& audioDevices,
                                   const QStringList& midiDevices) {
     const QString currentDevice = audioDevice_->currentText();
-    const QString currentMidi = midiDevice_->currentText();
     audioDevice_->clear();
     audioDevice_->addItems(audioDevices);
     if (!currentDevice.isEmpty() && audioDevice_->findText(currentDevice) >= 0)
         audioDevice_->setCurrentText(currentDevice);
     else if (audioDevice_->count() > 0)
         audioDevice_->setCurrentIndex(0);
+
+    // Preserva la selezione corrente (o l'intento "tutti" se vuoto).
+    QStringList previousSelection = selectedMidiInputs_;
+    if (previousSelection.isEmpty()) {
+        bool hadUnchecked = false;
+        for (int i = 0; i < midiDevicesList_->count(); ++i)
+            if (midiDevicesList_->item(i)->checkState() != Qt::Checked) hadUnchecked = true;
+        if (hadUnchecked) {
+            for (int i = 0; i < midiDevicesList_->count(); ++i)
+                if (midiDevicesList_->item(i)->checkState() == Qt::Checked)
+                    previousSelection.append(midiDevicesList_->item(i)->text());
+        }
+    }
+
     midiDevices_ = midiDevices;
-    midiDevice_->clear();
-    midiDevice_->addItems(midiDevices);
-    midiDevice_->setCurrentText(currentMidi);
+    midiDevicesList_->clear();
+    for (const QString& name : midiDevices) {
+        auto* item = new QListWidgetItem(name, midiDevicesList_);
+        item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+        const bool checked = previousSelection.isEmpty() || previousSelection.contains(name);
+        item->setCheckState(checked ? Qt::Checked : Qt::Unchecked);
+    }
 }
 
 void SettingsPane::setStatus(const QString& text, bool error) {
