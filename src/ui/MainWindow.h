@@ -2,13 +2,16 @@
 
 #include <QComboBox>
 #include <QDialog>
+#include <QFileSystemModel>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QListWidget>
 #include <QMainWindow>
+#include <QModelIndex>
 #include <QPushButton>
 #include <QTabWidget>
 #include <QTimer>
+#include <QTreeView>
 #include <QToolBar>
 #include <QVector>
 
@@ -73,6 +76,9 @@ private slots:
     void onScoreFullscreenToggled(bool checked);
     void onLearnRequested(int row);
     void onOpenKaraokeFile();
+    void onFileTreeDoubleClicked(const QModelIndex& index);
+    void onOpenSelectedFileInKaraoke();
+    void onImportSelectedMidiFile();
 
 private:
     void buildUi();
@@ -97,6 +103,8 @@ private:
     void embedScore(bool detached);
     void setFullscreen(bool enabled);
     void checkConflicts(const std::vector<MidiBinding>& bindings);
+    QString selectedMidiFilePath() const;
+    void importMidiFilePath(const QString& path);
     Registration* currentRegistration();
     const Registration* currentRegistration() const;
 
@@ -113,6 +121,8 @@ private:
     QListWidget* playlistItems_ = nullptr;
     QPushButton* playlistMoveUp_ = nullptr;
     QPushButton* playlistMoveDown_ = nullptr;
+    QTreeView* fileTree_ = nullptr;
+    QFileSystemModel* fsModel_ = nullptr;
     QTabWidget* tabs_ = nullptr;
     QWidget* scoreHolder_ = nullptr;
     QLabel* sceneLabel_ = nullptr;

@@ -57,7 +57,7 @@ Area centrale a 1024×600: ~784×450 px, sufficiente per viewer di ~400 px di al
 
 **Regole di layout:**
 - La barra inferiore con le 16 scene (una riga) **non** è mai coperta da dialoghi o pannelli.
-- La sidebar mostra la playlist attiva in un combo in alto; elenco brani con numerazione, indicatore di scena attiva `*` e nome. Sotto l'elenco: `+` aggiunge il brano corrente, `-` rimuove quello selezionato, `▲`/`▼` lo spostano di una posizione. I pulsanti di spostamento si disabilitano ai limiti dell'elenco o senza selezione; la selezione segue il brano spostato.
+- La sidebar è a tab. **Playlist**: mostra la playlist attiva (selezionabile anche dal combo in alto) con elenco brani numerato, indicatore di scena attiva `*` e nome; sotto l'elenco `+` aggiunge il brano corrente, `-` rimuove quello selezionato, `▲`/`▼` lo spostano di una posizione. **File MIDI**: treeview del filesystem filtrata su `.mid/.midi/.smf/.kar`; il file selezionato può essere aperto nel **Lettore Karaoke** oppure importato come brano/spartito con **Importa brano MIDI**.
 - Il titolo della finestra include brano e scena: `Intro Theme — Scena 3 — SoundfontMidiPerformer`.
 - Ridimensionando la finestra, le colonne delle tabelle si adattano; i pulsanti scena rimangono 16 e non si comprimono sotto 44 px.
 
