@@ -1,12 +1,15 @@
 #include "MainWindow.h"
 
+#include <QAbstractItemView>
 #include <QAction>
 #include <QCloseEvent>
+#include <QDir>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QGridLayout>
+#include <QHeaderView>
 #include <QInputDialog>
 #include <QMenu>
 #include <QMenuBar>
@@ -165,17 +168,19 @@ void MainWindow::buildUi() {
     addToolBar(top);
 
     auto* splitter = new QSplitter(Qt::Horizontal, this);
-    auto* sidebar = new QWidget(splitter);
-    auto* sideLayout = new QVBoxLayout(sidebar);
+    auto* sidebar = new QTabWidget(splitter);
+    sidebar->setDocumentMode(true);
+
+    auto* playlistTab = new QWidget(sidebar);
+    auto* sideLayout = new QVBoxLayout(playlistTab);
     sideLayout->setContentsMargins(4, 4, 4, 4);
-    sideLayout->addWidget(new QLabel(QStringLiteral("Playlist"), sidebar));
-    playlistItems_ = new QListWidget(sidebar);
+    playlistItems_ = new QListWidget(playlistTab);
     sideLayout->addWidget(playlistItems_, 1);
     auto* sideButtons = new QHBoxLayout();
-    auto* addBrano = new QPushButton(QStringLiteral("+"), sidebar);
-    auto* removeBrano = new QPushButton(QStringLiteral("-"), sidebar);
-    playlistMoveUp_ = new QPushButton(QStringLiteral("▲"), sidebar);
-    playlistMoveDown_ = new QPushButton(QStringLiteral("▼"), sidebar);
+    auto* addBrano = new QPushButton(QStringLiteral("+"), playlistTab);
+    auto* removeBrano = new QPushButton(QStringLiteral("-"), playlistTab);
+    playlistMoveUp_ = new QPushButton(QStringLiteral("▲"), playlistTab);
+    playlistMoveDown_ = new QPushButton(QStringLiteral("▼"), playlistTab);
     addBrano->setToolTip(QStringLiteral("Aggiungi brano corrente alla playlist"));
     removeBrano->setToolTip(QStringLiteral("Rimuovi brano selezionato dalla playlist"));
     playlistMoveUp_->setToolTip(QStringLiteral("Sposta il brano selezionato prima"));
@@ -189,12 +194,45 @@ void MainWindow::buildUi() {
     connect(playlistMoveUp_, &QPushButton::clicked, this, &MainWindow::onMovePlaylistItemUp);
     connect(playlistMoveDown_, &QPushButton::clicked, this, &MainWindow::onMovePlaylistItemDown);
     sideLayout->addLayout(sideButtons);
-    auto* newList = new QPushButton(QStringLiteral("Nuova playlist"), sidebar);
-    auto* delList = new QPushButton(QStringLiteral("Elimina playlist"), sidebar);
+    auto* newList = new QPushButton(QStringLiteral("Nuova playlist"), playlistTab);
+    auto* delList = new QPushButton(QStringLiteral("Elimina playlist"), playlistTab);
     connect(newList, &QPushButton::clicked, this, &MainWindow::onAddPlaylist);
     connect(delList, &QPushButton::clicked, this, &MainWindow::onRemovePlaylist);
     sideLayout->addWidget(newList);
     sideLayout->addWidget(delList);
+    sidebar->addTab(playlistTab, QStringLiteral("Playlist"));
+
+    auto* filesTab = new QWidget(sidebar);
+    auto* filesLayout = new QVBoxLayout(filesTab);
+    filesLayout->setContentsMargins(4, 4, 4, 4);
+    fsModel_ = new QFileSystemModel(this);
+    fsModel_->setRootPath(QString());
+    fsModel_->setNameFilters({QStringLiteral("*.mid"), QStringLiteral("*.midi"),
+                              QStringLiteral("*.smf"), QStringLiteral("*.kar")});
+    fsModel_->setNameFilterDisables(false);
+    fileTree_ = new QTreeView(filesTab);
+    fileTree_->setModel(fsModel_);
+    fileTree_->setRootIndex(fsModel_->index(QDir::homePath()));
+    fileTree_->setSelectionMode(QAbstractItemView::SingleSelection);
+    fileTree_->setExpandsOnDoubleClick(true);
+    for (int c = 1; c < fsModel_->columnCount(); ++c) fileTree_->hideColumn(c);
+    fileTree_->header()->hide();
+    const QModelIndex home = fsModel_->index(QDir::homePath());
+    fileTree_->scrollTo(home);
+    fileTree_->setCurrentIndex(home);
+    filesLayout->addWidget(fileTree_, 1);
+    auto* fileButtons = new QHBoxLayout();
+    auto* openKaraoke = new QPushButton(QStringLiteral("Apri in Karaoke"), filesTab);
+    auto* importMidi = new QPushButton(QStringLiteral("Importa brano MIDI"), filesTab);
+    openKaraoke->setToolTip(QStringLiteral("Apre il file selezionato nel Lettore Karaoke"));
+    importMidi->setToolTip(QStringLiteral("Crea brano/spartito dal MIDI selezionato"));
+    fileButtons->addWidget(openKaraoke);
+    fileButtons->addWidget(importMidi);
+    filesLayout->addLayout(fileButtons);
+    connect(fileTree_, &QTreeView::doubleClicked, this, &MainWindow::onFileTreeDoubleClicked);
+    connect(openKaraoke, &QPushButton::clicked, this, &MainWindow::onOpenSelectedFileInKaraoke);
+    connect(importMidi, &QPushButton::clicked, this, &MainWindow::onImportSelectedMidiFile);
+    sidebar->addTab(filesTab, QStringLiteral("File MIDI"));
     splitter->addWidget(sidebar);
 
     scorePane_ = new ScorePane(splitter);
@@ -849,12 +887,64 @@ void MainWindow::onOpenKaraokeFile() {
     karaokePane_->openFile();
 }
 
-void MainWindow::onNewRegistrationFromMidi() {
-    const QString path = QFileDialog::getOpenFileName(
-        this, QStringLiteral("Crea brano da midi file"), QString(),
-        QStringLiteral("File MIDI/Karaoke (*.mid *.midi *.smf *.kar);;Tutti i file (*.*)"));
-    if (path.isEmpty()) return;
+QString MainWindow::selectedMidiFilePath() const {
+    if (!fileTree_ || !fsModel_) return QString();
+    const QModelIndex index = fileTree_->currentIndex();
+    if (!index.isValid()) return QString();
+    if (fsModel_->isDir(index)) return QString();
+    const QString path = fsModel_->filePath(index);
+    const QString suffix = QFileInfo(path).suffix().toLower();
+    if (suffix != QStringLiteral("mid") && suffix != QStringLiteral("midi") &&
+        suffix != QStringLiteral("smf") && suffix != QStringLiteral("kar"))
+        return QString();
+    return path;
+}
 
+void MainWindow::onFileTreeDoubleClicked(const QModelIndex& index) {
+    if (!fsModel_ || fsModel_->isDir(index)) return;
+    const QString path = fsModel_->filePath(index);
+    const QString suffix = QFileInfo(path).suffix().toLower();
+    if (suffix != QStringLiteral("mid") && suffix != QStringLiteral("midi") &&
+        suffix != QStringLiteral("smf") && suffix != QStringLiteral("kar"))
+        return;
+    QString error;
+    const int tab = tabs_->indexOf(karaokePane_);
+    if (tab >= 0) tabs_->setCurrentIndex(tab);
+    if (!karaokePane_->loadFile(path, &error)) {
+        QMessageBox::warning(this, QStringLiteral("Lettore Karaoke"),
+                             error.isEmpty() ? QStringLiteral("Impossibile aprire il file MIDI/Karaoke")
+                                             : error);
+    }
+}
+
+void MainWindow::onOpenSelectedFileInKaraoke() {
+    const QString path = selectedMidiFilePath();
+    if (path.isEmpty()) {
+        statusLabel_->setText(QStringLiteral("Seleziona un file MIDI/KAR nel browser file"));
+        statusLabel_->setVisible(true);
+        return;
+    }
+    QString error;
+    const int tab = tabs_->indexOf(karaokePane_);
+    if (tab >= 0) tabs_->setCurrentIndex(tab);
+    if (!karaokePane_->loadFile(path, &error)) {
+        QMessageBox::warning(this, QStringLiteral("Lettore Karaoke"),
+                             error.isEmpty() ? QStringLiteral("Impossibile aprire il file MIDI/Karaoke")
+                                             : error);
+    }
+}
+
+void MainWindow::onImportSelectedMidiFile() {
+    const QString path = selectedMidiFilePath();
+    if (path.isEmpty()) {
+        statusLabel_->setText(QStringLiteral("Seleziona un file MIDI/KAR nel browser file"));
+        statusLabel_->setVisible(true);
+        return;
+    }
+    importMidiFilePath(path);
+}
+
+void MainWindow::importMidiFilePath(const QString& path) {
     bool ok = false;
     const int maxScenes = QInputDialog::getInt(
         this, QStringLiteral("Crea brano da midi file"),
@@ -881,13 +971,22 @@ void MainWindow::onNewRegistrationFromMidi() {
         this, QStringLiteral("Crea brano da midi file"),
         QStringLiteral("Nuovo brano creato: %1\nScene generate: %2\nSpartito TXT: %3")
             .arg(QString::fromStdString(reg.name))
-            .arg(reg.score ? QString::number(
-                                 static_cast<int>(std::count_if(
-                                     reg.scenes.begin(), reg.scenes.end(),
-                                     [](const Scene& s) { return !s.name.empty() &&
-                                         s.name.find("(non usata)") == std::string::npos; })))
+            .arg(reg.score ? QString::number(static_cast<int>(std::count_if(
+                                 reg.scenes.begin(), reg.scenes.end(),
+                                 [](const Scene& s) {
+                                     return !s.name.empty() &&
+                                            s.name.find("(non usata)") == std::string::npos;
+                                 })))
                            : QStringLiteral("0"))
             .arg(reg.score ? QString::fromStdString(reg.score->path) : QStringLiteral("—")));
+}
+
+void MainWindow::onNewRegistrationFromMidi() {
+    const QString path = QFileDialog::getOpenFileName(
+        this, QStringLiteral("Crea brano da midi file"), QString(),
+        QStringLiteral("File MIDI/Karaoke (*.mid *.midi *.smf *.kar);;Tutti i file (*.*)"));
+    if (path.isEmpty()) return;
+    importMidiFilePath(path);
 }
 
 void MainWindow::onDuplicateRegistration() {
