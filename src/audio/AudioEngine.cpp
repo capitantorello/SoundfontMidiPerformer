@@ -410,6 +410,35 @@ bool AudioEngine::holdNeedsRelease(const TrackSettings& before, const TrackSetti
            before.program != after.program;
 }
 
+void AudioEngine::playbackNoteOn(int channel, int note, int velocity) {
+    if (synth_ && channel >= 0 && channel < kTracks)
+        fluid_synth_noteon(synth_, channel, std::clamp(note, 0, 127),
+                           std::clamp(velocity, 1, 127));
+}
+
+void AudioEngine::playbackNoteOff(int channel, int note) {
+    if (synth_ && channel >= 0 && channel < kTracks)
+        fluid_synth_noteoff(synth_, channel, std::clamp(note, 0, 127));
+}
+
+void AudioEngine::playbackControl(int channel, int cc, int value) {
+    if (synth_ && channel >= 0 && channel < kTracks)
+        fluid_synth_cc(synth_, channel, std::clamp(cc, 0, 127), std::clamp(value, 0, 127));
+}
+
+void AudioEngine::playbackProgram(int channel, int program) {
+    if (synth_ && channel >= 0 && channel < kTracks)
+        fluid_synth_program_change(synth_, channel, std::clamp(program, 0, 127));
+}
+
+void AudioEngine::playbackAllNotesOff() {
+    if (!synth_) return;
+    for (int channel = 0; channel < kTracks; ++channel) {
+        fluid_synth_all_notes_off(synth_, channel);
+        fluid_synth_all_sounds_off(synth_, channel);
+    }
+}
+
 bool AudioEngine::popControl(ControlEvent& event) { return controlQueue_.pop(event); }
 
 std::string AudioEngine::lastError() const {

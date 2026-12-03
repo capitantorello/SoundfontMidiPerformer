@@ -47,6 +47,10 @@ set(SINT_CORE_SOURCES
     src/core/MidiFile.h
     src/core/MidiImport.cpp
     src/core/MidiImport.h
+    src/core/KaraokeTimeline.cpp
+    src/core/KaraokeTimeline.h
+    src/core/ChordTranspose.cpp
+    src/core/ChordTranspose.h
 )
 
 set(SINT_AUDIO_SOURCES
@@ -64,6 +68,8 @@ set(SINT_UI_SOURCES
     src/ui/TracksPane.h
     src/ui/ControlsPane.cpp
     src/ui/ControlsPane.h
+    src/ui/KaraokePlayerPane.cpp
+    src/ui/KaraokePlayerPane.h
     src/ui/SettingsPane.cpp
     src/ui/SettingsPane.h
     src/ui/MainWindow.cpp

@@ -33,6 +33,17 @@ struct MidiControlChange {
     int value = 0;
 };
 
+struct MidiTempoChange {
+    long long tick = 0;
+    int microsPerQuarter = 500000;
+};
+
+struct MidiTimeSignature {
+    long long tick = 0;
+    int numerator = 4;
+    int denominator = 4;
+};
+
 struct ParsedMidi {
     int format = 0;
     int ticksPerQuarter = 480;
@@ -43,6 +54,8 @@ struct ParsedMidi {
     std::vector<MidiMetaText> texts;
     std::vector<MidiProgramChange> programs;
     std::vector<MidiControlChange> controls;
+    std::vector<MidiTempoChange> tempos;
+    std::vector<MidiTimeSignature> timeSignatures;
 };
 
 // Riconosce un meta event di testo contenente parole karaoke: type 5, oppure
