@@ -8,16 +8,16 @@ A pet project by Concetto Andrea Mezzatesta , camezzatesta@gmail.com
 
 ## Download
 
-- **Versione 64 bit** — [SoundfontMidiPerformer.exe](https://github.com/capitantorello/SoundfontMidiPerformer/raw/main/dist/SoundfontMidiPerformer.exe) (circa 362 MB)
-- **Versione 32 bit** — [SoundfontMidiPerformer_x86.exe](https://github.com/capitantorello/SoundfontMidiPerformer/raw/main/dist/SoundfontMidiPerformer_x86.exe) (circa 351 MB)
+- **Versione 64 bit** – [SoundfontMidiPerformer.exe](https://github.com/capitantorello/SoundfontMidiPerformer/releases/latest/download/SoundfontMidiPerformer.exe) (circa 362 MB)
+- **Versione 32 bit** – [SoundfontMidiPerformer_x86.exe](https://github.com/capitantorello/SoundfontMidiPerformer/releases/latest/download/SoundfontMidiPerformer_x86.exe) (circa 351 MB)
 
-Sono file unici auto-estrattenti: non serve installare Qt né dipendenze. I file sono ospitati con Git LFS; se il browser mostra il contenuto invece di scaricarlo, usa **Salva con nome**.
+Sono file unici auto-estrattenti: non serve installare Qt né dipendenze. I bundle sono pubblicati come asset delle **GitHub Releases** (non versionati nel repository).
 
 ## Distribuzione
 
 `dist/SoundfontMidiPerformer.exe` (64 bit, copia di `build/Release/SoundfontMidiPerformer.exe`) e `dist/SoundfontMidiPerformer_x86.exe` (32 bit, copia di `build/win32/Release/SoundfontMidiPerformer.exe`) sono **file unici**: contengono l'applicazione, tutte le DLL (Qt, FluidSynth, RtAudio, RtMidi, zlib) e cinque SoundFont GM di dimensioni diverse. Non serve installare Qt né le dipendenze. All'avvio estraggono i file rispettivamente in `%LOCALAPPDATA%\SoundfontMidiPerformer\App_x64` e `App_x86` solo se il contenuto è cambiato, così possono coesistere sulla stessa macchina; dati e impostazioni utente restano condivisi in `%APPDATA%\SoundfontMidiPerformer\library.json`. Ogni bundle pesa circa 350–362 MB: sono inclusi banchi per RAM bassa, media, alta, molto alta e molto elevata.
 
-I cinque SoundFont in `assets/soundfonts/` e i bundle in `dist/` sono tracciati con **Git LFS**, necessario perché superano il limite GitHub di 100 MB per file. Dopo `git clone`, installare Git LFS ed eseguire `git lfs pull`: senza LFS si ottengono solo file puntatore di circa 130 byte.
+I cinque SoundFont in `assets/soundfonts/` sono tracciati con **Git LFS**, necessario perché superano il limite GitHub di 100 MB per file. Dopo `git clone`, installare Git LFS ed eseguire `git lfs pull`: senza LFS si ottengono solo file puntatore di circa 130 byte. I bundle in `dist/` sono ignorati da Git e pubblicati come asset delle GitHub Releases.
 
 Per lo scenario del tastierista dal vivo con master keyboard, PC anche economico e budget limitato, vedi [`docs/LIVE_GUIDE.md`](docs/LIVE_GUIDE.md).
 

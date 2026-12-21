@@ -1,6 +1,9 @@
-# Artefatti di build (rigenerabili con CMake; il bundle pronto è in dist/)
+# Artefatti di build (rigenerabili con CMake)
 build/
 *.obj
+
+# Bundle distribuibili: pubblicati come asset GitHub Releases, non versionati
+dist/
 
 # Log e file temporanei
 *.log

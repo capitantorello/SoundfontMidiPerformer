@@ -8,16 +8,16 @@ A pet project by Concetto Andrea Mezzatesta , camezzatesta@gmail.com
 
 ## Download
 
-- **64-bit version** — [SoundfontMidiPerformer.exe](https://github.com/capitantorello/SoundfontMidiPerformer/raw/main/dist/SoundfontMidiPerformer.exe) (about 362 MB)
-- **32-bit version** — [SoundfontMidiPerformer_x86.exe](https://github.com/capitantorello/SoundfontMidiPerformer/raw/main/dist/SoundfontMidiPerformer_x86.exe) (about 351 MB)
+- **64-bit version** – [SoundfontMidiPerformer.exe](https://github.com/capitantorello/SoundfontMidiPerformer/releases/latest/download/SoundfontMidiPerformer.exe) (about 362 MB)
+- **32-bit version** – [SoundfontMidiPerformer_x86.exe](https://github.com/capitantorello/SoundfontMidiPerformer/releases/latest/download/SoundfontMidiPerformer_x86.exe) (about 351 MB)
 
-These are self-extracting single-file executables: neither Qt nor any dependency needs to be installed. The files are hosted with Git LFS; if your browser displays their content instead of downloading them, use **Save as**.
+These are self-extracting single-file executables: neither Qt nor any dependency needs to be installed. The bundles are published as **GitHub Releases** assets (not versioned in the repository).
 
 ## Distribution
 
 `dist/SoundfontMidiPerformer.exe` (64-bit, copy of `build/Release/SoundfontMidiPerformer.exe`) and `dist/SoundfontMidiPerformer_x86.exe` (32-bit, copy of `build/win32/Release/SoundfontMidiPerformer.exe`) are **single-file executables**: they contain the application, all DLLs (Qt, FluidSynth, RtAudio, RtMidi, zlib) and five GM SoundFonts of different sizes. No Qt or dependency installation is required. On startup they extract their files to `%LOCALAPPDATA%\SoundfontMidiPerformer\App_x64` and `App_x86` respectively, only when the contents have changed, so both versions can coexist on the same machine; user data and settings remain shared in `%APPDATA%\SoundfontMidiPerformer\library.json`. Each bundle is about 350–362 MB: it includes banks for low, medium, high, very high and extremely high RAM.
 
-The five SoundFonts in `assets/soundfonts/` and the bundles in `dist/` are tracked with **Git LFS**, which is needed because they exceed GitHub's 100 MB per-file limit. After `git clone`, install Git LFS and run `git lfs pull`: without LFS you only get pointer files of about 130 bytes.
+The five SoundFonts in `assets/soundfonts/` are tracked with **Git LFS**, which is needed because they exceed GitHub's 100 MB per-file limit. After `git clone`, install Git LFS and run `git lfs pull`: without LFS you only get pointer files of about 130 bytes. The bundles in `dist/` are ignored by Git and published as GitHub Releases assets.
 
 For the live keyboard player scenario with a master keyboard, an inexpensive PC and a limited budget, see [`docs/LIVE_GUIDE.md`](docs/LIVE_GUIDE.md).
 
